@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ponto · Terminal XXXIX</title>
+<meta name="theme-color" content="#1f5eff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ponto">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1d2433;--muted:#6b7385;--brand:#1f5eff;--ok:#16a34a;--warn:#b45309;--danger:#dc2626;--line:#e3e7ef;--radius:16px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(rgba(244,246,249,.90),rgba(244,246,249,.90)),url('fundo.webp') center top/cover no-repeat fixed,var(--bg);min-height:100vh}
+header{background:var(--brand);color:#fff;padding:12px 20px;padding-top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:9px;flex-shrink:0}
+header h1{margin:0;font-size:18px;font-weight:600}
+main{max-width:520px;margin:0 auto;padding:16px;padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav button{flex:1;border:0;background:none;padding:12px 2px;font-size:12px;color:var(--muted);cursor:pointer}
+nav button.ativo{color:var(--brand);font-weight:700}
+.card{background:var(--card);border-radius:var(--radius);padding:18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.card.clicavel{cursor:pointer}
+.relogio{font-size:44px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.data{text-align:center;color:var(--muted);margin-top:4px;text-transform:capitalize}
+.proxima{text-align:center;margin:18px 0 10px;font-size:14px;color:var(--muted)}
+.proxima strong{display:block;font-size:20px;color:var(--ink);margin-top:4px}
+.btn{display:block;width:100%;padding:16px;border:0;border-radius:var(--radius);font-size:16px;font-weight:600;cursor:pointer;margin-top:10px;font-family:inherit}
+.btn.prim{background:var(--brand);color:#fff}
+.btn.sec{background:#eef1f7;color:var(--ink)}
+.btn.perigo{background:#fde8e8;color:var(--danger)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.auto{width:auto;display:inline-block;padding:12px 16px;margin-top:0}
+#btnBater{padding:22px;font-size:20px;font-weight:700;margin-top:0}
+.progresso{display:flex;gap:8px;margin-top:16px}
+.passo{flex:1;text-align:center;padding:10px 4px;border-radius:12px;background:#eef1f7;font-size:12px;color:var(--muted)}
+.passo.feito{background:#e7f8ee;color:var(--ok);font-weight:600}
+.passo small{display:block;font-size:15px;font-weight:700;margin-top:2px;color:inherit}
+.previsto{text-align:center;color:var(--muted);font-size:14px;margin-top:12px}
+.erro{color:var(--warn);font-size:14px;margin-top:12px;text-align:center}
+.muted{color:var(--muted);font-size:14px}
+.dia h3{margin:0 0 4px;font-size:15px;text-transform:capitalize}
+.item{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.item:first-of-type{border-top:0}
+.thumb{width:56px;height:56px;border-radius:10px;background:#dde2ec;object-fit:cover;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center}
+.info{flex:1;min-width:0}
+.hora{font-weight:700;font-variant-numeric:tabular-nums}
+.linha2{font-size:13px;color:var(--muted);margin-top:2px}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:8px;background:#eef1f7;color:var(--muted);margin:2px 4px 0 0}
+.tag.alerta{background:#fff4e5;color:var(--warn)}
+.vazio{text-align:center;color:var(--muted);padding:30px 10px}
+.linha{display:flex;gap:8px;align-items:center}
+.linha input{flex:1}
+input,select,textarea{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);margin-top:6px;font-family:inherit}
+input[type=checkbox]{width:auto;margin:0}
+label{display:block;font-size:13px;color:var(--muted);margin-top:12px}
+.dow{display:flex;align-items:center;gap:8px;margin-top:8px}
+.dow .nomeDia{width:76px;font-size:14px}
+.dow input[type=time]{flex:1;padding:8px;margin-top:0}
+.sheet{position:fixed;inset:0;background:rgba(15,20,30,.55);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet.aberto{display:flex}
+.box{background:#fff;border-radius:var(--radius) var(--radius) 0 0;padding:20px;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+.box > strong{font-size:17px;display:block;margin-bottom:8px}
+.previa{width:100%;border-radius:12px;display:block;background:#dde2ec;max-height:45vh;object-fit:contain;margin-top:8px}
+.acoes{display:flex;gap:10px;margin-top:14px}
+.acoes .btn{margin-top:0}
+.hist{font-size:13px;color:var(--muted);margin-top:12px;max-height:150px;overflow:auto}
+.hist div{padding:6px 0;border-top:1px solid var(--line)}
+.anexo-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.anexo-item a{color:var(--brand)}
+.sheet-erro:empty{display:none}
+.mes-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.mes-nav strong{text-transform:capitalize}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.tile .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.tile .l{font-size:12px;color:var(--muted);margin-top:2px}
+.alerta-item{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.alerta-item:first-of-type{border-top:0}
+#cam{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
+#cam.aberta{display:flex}
+#camWrap{position:relative;flex:1;overflow:hidden;min-height:0}
+#camVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#camMoldura{position:absolute;border:2px solid #fff;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
+#camDica{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:12px;right:12px;text-align:center;color:#fff;font-size:15px;text-shadow:0 1px 3px #000}
+#camErro{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:24px;color:#fff;text-align:center;background:#000}
+#camErro.visivel{display:flex}
+#camErroTxt{font-size:15px;line-height:1.4}
+#camErro button{width:100%;max-width:320px;padding:14px;border:0;border-radius:12px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}
+#camErro .prim{background:var(--brand);color:#fff}
+#camErro .sec{background:#eef1f7;color:var(--ink)}
+#camBarra{display:flex;gap:10px;padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));background:#000}
+#camBarra button{flex:1;padding:16px 8px;border:0;border-radius:14px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;background:#1f2633;color:#fff}
+#camBarra button:disabled{opacity:.4;cursor:not-allowed}
+#camCapturar{flex:1.6!important;background:#fff!important;color:#000!important}
+.tabela-wrap{overflow-x:auto;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;white-space:nowrap}
+th{color:var(--muted);font-weight:600}
+.rel h2{margin:0 0 4px;font-size:18px}
+.rel h3{margin:18px 0 6px;font-size:14px}
+.assinatura{margin-top:36px;font-size:13px}
+#relatorioImpressao{display:none}
+@media print{
+  body *{visibility:hidden}
+  #relatorioImpressao,#relatorioImpressao *{visibility:visible}
+  #relatorioImpressao{display:block;position:absolute;left:0;top:0;width:100%;padding:16px;background:#fff;color:#000}
+  .tile{box-shadow:none;border:1px solid #ccc}
+  @page{margin:12mm}
+}
+</style>
+</head>
+<body>
+<header><img class="logo" src="icon-192.png" alt=""><h1>Registro de ponto</h1></header>
+
+<main>
+  <section id="t-inicio">
+    <div id="lembreteBackup"></div>
+    <div class="card">
+      <div class="relogio" id="relogio">--:--:--</div>
+      <div class="data" id="dataHoje"></div>
+      <div class="proxima">Próxima batida<strong id="proximaTxt">—</strong></div>
+      <button class="btn prim" id="btnBater">Bater ponto</button>
+      <div class="progresso" id="progresso"></div>
+      <div class="previsto" id="previsto"></div>
+      <div class="erro" id="erro"></div>
+      <button class="btn sec" id="btnManual">Registrar manualmente</button>
+    </div>
+    <div class="card" id="bancoCard"></div>
+  </section>
+
+  <section id="t-painel" hidden>
+    <div id="painelConteudo"></div>
+  </section>
+
+  <section id="t-registros" hidden>
+    <div id="lista-batidas"></div>
+  </section>
+
+  <section id="t-lancamentos" hidden>
+    <button class="btn prim" id="btnNovoLanc">+ Novo lançamento</button>
+    <div id="lista-lanc" style="margin-top:14px"></div>
+  </section>
+
+  <section id="t-justificativas" hidden>
+    <div class="card">
+      <label for="novaJust">Nova justificativa</label>
+      <div class="linha">
+        <input id="novaJust" placeholder="Ex.: Consulta odontológica">
+        <button class="btn prim auto" id="btnAddJust">Adicionar</button>
+      </div>
+      <div class="erro" id="erroJust"></div>
+    </div>
+    <div id="lista-just"></div>
+  </section>
+</main>
+
+<nav>
+  <button class="ativo" data-tela="inicio">Início</button>
+  <button data-tela="painel">Painel</button>
+  <button data-tela="registros">Registros</button>
+  <button data-tela="lancamentos">Lançamentos</button>
+  <button data-tela="justificativas">Justificativas</button>
+</nav>
+
+<div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
+<input type="file" id="camera" accept="image/*" capture="environment" hidden>
+
+<div id="cam" role="dialog" aria-modal="true" aria-label="Câmera">
+  <div id="camWrap">
+    <video id="camVideo" playsinline muted autoplay></video>
+    <div id="camMoldura"></div>
+    <div id="camDica">Posicione o registro dentro da moldura</div>
+    <div id="camErro">
+      <div id="camErroTxt"></div>
+      <button class="prim" id="camUsarNativa" type="button">Usar a câmera do celular</button>
+      <button class="sec" id="camVoltar" type="button">Voltar</button>
+    </div>
+  </div>
+  <div id="camBarra">
+    <button id="camCancelar" type="button">Cancelar</button>
+    <button id="camCapturar" type="button" disabled>Capturar</button>
+    <button id="camTrocar" type="button" disabled>Trocar câmera</button>
+  </div>
+</div>
+<div id="relatorioImpressao"></div>
+
+<script>
+/*REGRAS-INICIO*/
+const SEQ = [
+  { id: 'entrada',           nome: 'Entrada' },
+  { id: 'saida_intervalo',   nome: 'Saída p/ intervalo' },
+  { id: 'retorno_intervalo', nome: 'Retorno do intervalo' },
+  { id: 'saida',             nome: 'Saída' }
+];
+const NOME_DIAS = { 0: 'Domingo', 1: 'Segunda', 2: 'Terça', 3: 'Quarta', 4: 'Quinta', 5: 'Sexta', 6: 'Sábado' };
+const idxSeq = id => SEQ.findIndex(s => s.id === id);
+const nomeTipo = id => SEQ.find(s => s.id === id)?.nome || id;
+const proximoPasso = dia => {
+  const feitos = new Set(dia.map(b => b.tipo));
+  return SEQ.find(s => !feitos.has(s.id)) || null;
+};
+const ordemValida = dia => {
+  const ord = [...dia].sort((a, b) => idxSeq(a.tipo) - idxSeq(b.tipo));
+  for (let i = 1; i < ord.length; i++) {
+    if (ord[i].hora < ord[i - 1].hora) {
+      return { ok: false, msg: `${nomeTipo(ord[i].tipo)} (${ord[i].hora.slice(0, 5)}) não pode ser antes de ${nomeTipo(ord[i - 1].tipo)} (${ord[i - 1].hora.slice(0, 5)}). Verifique o horário.` };
+    }
+  }
+  return { ok: true };
+};
+
+const minutos = hms => { const [h, m] = hms.slice(0, 5).split(':').map(Number); return h * 60 + m; };
+const diaDaSemana = data => { const [y, m, d] = data.split('-').map(Number); return new Date(y, m - 1, d).getDay(); };
+const hhmm = n => `${Math.floor(Math.abs(n) / 60)}h${String(Math.abs(n) % 60).padStart(2, '0')}`;
+const fmtMin = n => `${n < 0 ? '-' : '+'}${hhmm(n)}`;
+
+/* Vigência: a versão mais recente com vigenteDe <= data vale para aquela data */
+const vigenteEm = (cfg, data) => {
+  const v = [...cfg.versoes].sort((a, b) => (a.vigenteDe < b.vigenteDe ? 1 : -1));
+  return v.find(x => x.vigenteDe <= data) || v[v.length - 1];
+};
+
+/* Dobras: até 60 min de diferença = banco; acima de 60 min = hora extra (valor inteiro).
+   Dia sem jornada prevista: todo o trabalho vira hora extra. */
+const calcularDia = (batidas, cfg, data) => {
+  const v = vigenteEm(cfg, data);
+  const jornada = v.dias[diaDaSemana(data)];
+  const p = Object.fromEntries(batidas.map(b => [b.tipo, b]));
+  const r = { data, prevista: !!jornada, completo: false, trabalhadoMin: 0, banco: 0, extra: 0, detalhes: [] };
+  if (!['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'].every(t => p[t])) return r;
+  r.completo = true;
+  r.trabalhadoMin = (minutos(p.saida_intervalo.hora) - minutos(p.entrada.hora))
+                  + (minutos(p.saida.hora) - minutos(p.retorno_intervalo.hora));
+  if (!jornada) {
+    r.extra = r.trabalhadoMin;
+    r.detalhes.push('dia sem jornada prevista: tudo é hora extra');
+    return r;
+  }
+  const antecipada = minutos(jornada[0]) - minutos(p.entrada.hora);
+  const tardia = minutos(p.saida.hora) - minutos(jornada[1]);
+  [['entrada antecipada', antecipada], ['saída tardia', tardia]].forEach(([nome, dif]) => {
+    if (dif <= 0) return;
+    if (dif <= 60) { r.banco += dif; r.detalhes.push(`${nome}: ${dif} min para banco`); }
+    else { r.extra += dif; r.detalhes.push(`${nome}: ${dif} min são hora extra`); }
+  });
+  return r;
+};
+
+const mesIndice = ym => { const [y, m] = ym.split('-').map(Number); return y * 12 + (m - 1); };
+
+/* Saldo do banco: créditos mensais (lotes), consumidos por compensações em ordem FIFO.
+   Lote expira quando passa do prazo em meses. Compensação sem saldo é reportada. */
+const calcularSaldoBanco = (creditos, compensacoes, prazoMeses, hojeYM) => {
+  const agora = mesIndice(hojeYM);
+  const lotes = creditos.filter(c => c.min > 0)
+    .sort((a, b) => mesIndice(a.ym) - mesIndice(b.ym))
+    .map(c => ({ ym: c.ym, restante: c.min }));
+  const comps = [...compensacoes].sort((a, b) => (a.data < b.data ? -1 : 1));
+  let naoAplicado = 0;
+  for (const c of comps) {
+    let falta = c.min;
+    const mc = mesIndice(c.data.slice(0, 7));
+    for (const l of lotes) {
+      if (falta <= 0) break;
+      if (l.restante <= 0 || mc < mesIndice(l.ym) || mc - mesIndice(l.ym) > prazoMeses) continue;
+      const usa = Math.min(falta, l.restante);
+      l.restante -= usa;
+      falta -= usa;
+    }
+    naoAplicado += falta;
+  }
+  let expirados = 0;
+  lotes.forEach(l => {
+    if (l.restante > 0 && agora - mesIndice(l.ym) > prazoMeses) { expirados += l.restante; l.restante = 0; }
+  });
+  const saldo = lotes.reduce((s, l) => s + l.restante, 0);
+  return { saldo, expirados, naoAplicado };
+};
+
+/* Painel e alertas (Etapa 4) */
+const p2 = n => String(n).padStart(2, '0');
+const diasDoMes = ym => {
+  const [y, m] = ym.split('-').map(Number);
+  const n = new Date(y, m, 0).getDate();
+  return Array.from({ length: n }, (_, i) => `${ym}-${p2(i + 1)}`);
+};
+const shiftMes = (ym, delta) => {
+  const i = mesIndice(ym) + delta;
+  return `${Math.floor(i / 12)}-${p2((i % 12) + 1)}`;
+};
+/* Indicadores do mês até hojeStr (inclusive) e alertas de inconsistência (RF09 e RF15).
+   Alerta de batida faltante de hoje só aparece depois do fim da jornada. */
+const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
+  const porDia = {};
+  batidas.forEach(b => { if (b.data.startsWith(ym)) (porDia[b.data] ??= []).push(b); });
+  const lancMes = lancs.filter(l => l.data.startsWith(ym));
+  /* Alerta de "sem registro" só vale a partir do primeiro registro do app */
+  const inicioUso = [...batidas.map(b => b.data), ...lancs.map(l => l.data)].sort()[0] || null;
+  const p = {
+    trabalhadasMin: 0, bancoMes: 0, extraMes: 0,
+    diasPrevistos: 0, diasCompletos: 0, diasIncompletos: 0,
+    atestados: 0, anexosAtestados: 0, declaracoes: 0, faltas: 0,
+    porJust: {}, alertas: []
+  };
+  diasDoMes(ym).forEach(d => {
+    if (d > hojeStr) return;
+    const bd = porDia[d] || [];
+    const calc = calcularDia(bd, cfg, d);
+    const jornada = vigenteEm(cfg, d).dias[diaDaSemana(d)];
+    const lancDia = lancMes.filter(l => l.data === d);
+    if (jornada) p.diasPrevistos++;
+    if (calc.completo) { p.diasCompletos++; p.trabalhadasMin += calc.trabalhadoMin; }
+    if (bd.length && !calc.completo) p.diasIncompletos++;
+    p.bancoMes += calc.banco;
+    p.extraMes += calc.extra;
+    const fimPassou = d < hojeStr || (!!jornada && agoraMin > minutos(jornada[1]));
+    if (bd.length && !calc.completo && fimPassou) {
+      const faltam = SEQ.filter(s => !bd.some(b => b.tipo === s.id)).map(s => s.nome).join(', ');
+      p.alertas.push({ data: d, msg: `Faltam batidas: ${faltam}` });
+    }
+    if (!bd.length && jornada && fimPassou && !lancDia.length && inicioUso && d >= inicioUso) {
+      p.alertas.push({ data: d, msg: 'Sem registro e sem justificativa' });
+    }
+    if (bd.length && !ordemValida(bd).ok) {
+      p.alertas.push({ data: d, msg: 'Horário fora de ordem' });
+    }
+  });
+  lancMes.forEach(l => {
+    p.porJust[l.justificativaId] = (p.porJust[l.justificativaId] || 0) + 1;
+    if (l.justificativaId === 'just-ausencia') p.faltas++;
+    if (l.justificativaId === 'just-atestado') { p.atestados++; p.anexosAtestados += l.anexos.length; }
+    if (l.justificativaId === 'just-declaracao') p.declaracoes++;
+  });
+  batidas.forEach(b => {
+    if (b.data.startsWith(ym) && b.justificativaId) {
+      p.porJust[b.justificativaId] = (p.porJust[b.justificativaId] || 0) + 1;
+    }
+  });
+  p.alertas.sort((a, b) => (a.data < b.data ? -1 : 1));
+  return p;
+};
+
+/* Relatórios, CSV, backup e lembrete (Etapa 5) */
+const COLECOES = ['batidas', 'justificativas', 'lancamentos', 'auditoria'];
+
+const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
+  const porDia = {};
+  batidas.forEach(b => { if (b.data.startsWith(ym)) (porDia[b.data] ??= []).push(b); });
+  const lancMes = lancs.filter(l => l.data.startsWith(ym));
+  const datas = [...new Set([...Object.keys(porDia), ...lancMes.map(l => l.data)])]
+    .filter(d => d <= hojeStr).sort();
+  return datas.map(d => {
+    const bd = porDia[d] || [];
+    const p = Object.fromEntries(bd.map(b => [b.tipo, b]));
+    const calc = calcularDia(bd, cfg, d);
+    const hora = t => (p[t] ? p[t].hora.slice(0, 5) : '');
+    const nomes = [
+      ...bd.filter(b => b.justificativaId).map(b => justs[b.justificativaId]),
+      ...lancMes.filter(l => l.data === d).map(l => justs[l.justificativaId])
+    ].filter(Boolean);
+    return {
+      data: d,
+      entrada: hora('entrada'), saidaInt: hora('saida_intervalo'),
+      retorno: hora('retorno_intervalo'), saida: hora('saida'),
+      trabalhado: calc.completo ? hhmm(calc.trabalhadoMin) : '',
+      banco: calc.banco ? fmtMin(calc.banco) : '',
+      extra: calc.extra ? fmtMin(calc.extra) : '',
+      justificativas: [...new Set(nomes)].join(', ')
+    };
+  });
+};
+
+const escCSV = v => {
+  const s = String(v ?? '');
+  return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const gerarCSV = (linhas, lancMes, justs) => {
+  const out = [['Data', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas'].join(';')];
+  linhas.forEach(l => out.push([l.data, l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.justificativas].map(escCSV).join(';')));
+  out.push('', 'LANÇAMENTOS', ['Data', 'Justificativa', 'Descrição', 'Anexos', 'Compensado'].join(';'));
+  lancMes.forEach(l => out.push([
+    l.data, justs[l.justificativaId] || '', l.descricao || '',
+    l.anexos.map(a => a.nome).join(' | '), l.minutosCompensados ? hhmm(l.minutosCompensados) : ''
+  ].map(escCSV).join(';')));
+  return out.join('\r\n');
+};
+
+const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const precisaLembreteBackup = (ultimoDia, lembreteDias, hojeStr, temDados) => {
+  if (!temDados) return false;
+  if (!ultimoDia) return true;
+  return diasEntre(ultimoDia, hojeStr) >= lembreteDias;
+};
+
+const sha256Hex = async texto => {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+};
+const ehData = (x, prefixo) => typeof x === 'string' && x.startsWith(prefixo);
+
+/* Verifica formato, integridade (SHA-256), contagens, IDs e referências antes de qualquer importação */
+const validarBackup = async textoArquivo => {
+  let env;
+  try { env = JSON.parse(textoArquivo); } catch { return { ok: false, msg: 'O arquivo não é um JSON válido.' }; }
+  if (!env || env.formato !== 'ponto-backup' || typeof env.dados !== 'string') {
+    return { ok: false, msg: 'O arquivo não é um backup deste app.' };
+  }
+  if (env.versao !== 1) return { ok: false, msg: `Versão de backup não suportada: ${env.versao}.` };
+  if ((await sha256Hex(env.dados)) !== env.sha256) {
+    return { ok: false, msg: 'Integridade falhou: o conteúdo foi alterado ou está corrompido. Nada foi importado.' };
+  }
+  let d;
+  try { d = JSON.parse(env.dados); } catch { return { ok: false, msg: 'Conteúdo do backup inválido.' }; }
+  for (const c of COLECOES) {
+    if (!Array.isArray(d[c])) return { ok: false, msg: `Coleção ausente: ${c}.` };
+    if (env.contagens?.[c] !== d[c].length) return { ok: false, msg: `Contagem divergente em ${c}.` };
+    if (new Set(d[c].map(x => x.id)).size !== d[c].length) return { ok: false, msg: `IDs repetidos em ${c}.` };
+  }
+  if (!d.config || d.config.id !== 'principal' || !Array.isArray(d.config.versoes)) {
+    return { ok: false, msg: 'Configuração ausente ou inválida.' };
+  }
+  const justIds = new Set(d.justificativas.map(j => j.id));
+  for (const b of d.batidas) {
+    if (!SEQ.some(s => s.id === b.tipo)) return { ok: false, msg: `Tipo de batida inválido: ${b.tipo}.` };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.data) || !/^\d{2}:\d{2}:\d{2}$/.test(b.hora)) {
+      return { ok: false, msg: 'Data ou hora inválida em uma batida.' };
+    }
+    if (b.justificativaId && !justIds.has(b.justificativaId)) return { ok: false, msg: 'Batida com justificativa inexistente.' };
+    if (b.foto !== null && !ehData(b.foto, 'data:image/')) return { ok: false, msg: 'Foto inválida em uma batida.' };
+  }
+  for (const l of d.lancamentos) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(l.data)) return { ok: false, msg: 'Data inválida em um lançamento.' };
+    if (!justIds.has(l.justificativaId)) return { ok: false, msg: 'Lançamento com justificativa inexistente.' };
+    if (!Array.isArray(l.anexos) || l.anexos.some(a => !ehData(a.dados, 'data:'))) {
+      return { ok: false, msg: 'Anexo inválido em um lançamento.' };
+    }
+  }
+  return { ok: true, dados: d, geradoEm: env.geradoEm, contagens: env.contagens };
+};
+
+/* Lembretes de batida (Etapa 6) */
+const horariosLembrete = (cfg, data) => {
+  const v = vigenteEm(cfg, data);
+  const j = v.dias[diaDaSemana(data)];
+  if (!j) return [];
+  const ini = minutos(j[0]);
+  const almoco = ini + Math.round((cfg.lembretes?.almocoAposHoras ?? 4) * 60);
+  return [
+    { tipo: 'entrada', min: ini },
+    { tipo: 'saida_intervalo', min: almoco },
+    { tipo: 'retorno_intervalo', min: almoco + v.intervaloMin },
+    { tipo: 'saida', min: minutos(j[1]) }
+  ];
+};
+const lembretesPendentes = (cfg, batidasDia, data, agoraMin) => {
+  const feitos = new Set(batidasDia.map(b => b.tipo));
+  return horariosLembrete(cfg, data).filter(x => !feitos.has(x.tipo) && agoraMin >= x.min);
+};
+
+/* Câmera ao vivo: moldura horizontal (documento) e recorte (Etapa 7) */
+const PROP_MOLDURA = 1.585;   // proporção de um documento horizontal (largura / altura)
+const FRACAO_MOLDURA = 0.88;  // largura da moldura em relação à tela
+/* Moldura em coordenadas da tela (elemento de preview) */
+const calcularMoldura = (ew, eh) => {
+  let w = ew * FRACAO_MOLDURA;
+  let h = w / PROP_MOLDURA;
+  if (h > eh * 0.8) { h = eh * 0.8; w = h * PROP_MOLDURA; }
+  return { x: (ew - w) / 2, y: (eh - h) / 2, w, h };
+};
+/* Converte a moldura para a área do vídeo original, com o mesmo critério de object-fit: cover */
+const calcularRecorte = (ew, eh, vw, vh) => {
+  const m = calcularMoldura(ew, eh);
+  const escala = Math.max(ew / vw, eh / vh);
+  const ox = (vw * escala - ew) / 2;
+  const oy = (vh * escala - eh) / 2;
+  return { sx: (m.x + ox) / escala, sy: (m.y + oy) / escala, sw: m.w / escala, sh: m.h / escala };
+};
+/*REGRAS-FIM*/
+
+const PADROES = [
+  { id: 'just-ausencia',   nome: 'Ausência ou falta' },
+  { id: 'just-dobra',      nome: 'Dobra de jornada' },
+  { id: 'just-banco',      nome: 'Banco de horas' },
+  { id: 'just-atestado',   nome: 'Atestado médico' },
+  { id: 'just-declaracao', nome: 'Declaração de horas' }
+];
+const CONFIG_PADRAO = {
+  id: 'principal',
+  prazoBancoMeses: 6,
+  versoes: [{
+    vigenteDe: '2000-01-01',
+    intervaloMin: 60,
+    dias: { 0: null, 1: ['08:00', '18:00'], 2: ['08:00', '18:00'], 3: ['08:00', '18:00'], 4: ['08:00', '18:00'], 5: ['08:00', '17:00'], 6: null }
+  }]
+};
+const LIMITE_ANEXO = 15 * 1024 * 1024;
+
+const pad = n => String(n).padStart(2, '0');
+const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const agoraHora = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const hm = s => s.slice(0, 5);
+const gerarId = p => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${p}`;
+const byNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+const duplicada = (lista, nome, idIgnorar) =>
+  lista.some(j => j.id !== idIgnorar && j.nome.trim().toLowerCase() === nome.trim().toLowerCase());
+const formatarData = iso => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+};
+const previstoHoje = cfg => {
+  const v = vigenteEm(cfg, hoje());
+  const j = v.dias[new Date().getDay()];
+  return j ? `Previsto hoje: ${j[0]} às ${j[1]} · intervalo de ${v.intervaloMin} min` : 'Hoje não há jornada prevista';
+};
+const mostrarErro = msg => { document.getElementById('erro').textContent = msg; };
+
+/* Criação de elementos sem interpolar texto do usuário em HTML */
+function h(tag, props = {}, ...filhos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k === 'value') e.value = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  filhos.flat().forEach(f => { if (f != null && f !== false) e.append(f); });
+  return e;
+}
+const campo = (rotulo, el) => h('label', {}, rotulo, el);
+
+/* Sheet (painel inferior) */
+let urlsSheet = [];
+const urlSheet = blob => { const u = URL.createObjectURL(blob); urlsSheet.push(u); return u; };
+let urlsLista = [];
+const urlLista = blob => { const u = URL.createObjectURL(blob); urlsLista.push(u); return u; };
+
+function abrirSheet(titulo, corpo) {
+  document.getElementById('sheetBox').replaceChildren(
+    h('strong', { text: titulo }),
+    h('div', { class: 'sheet-erro erro' }),
+    corpo
+  );
+  document.getElementById('sheet').classList.add('aberto');
+}
+function fecharSheet() {
+  document.getElementById('sheet').classList.remove('aberto');
+  document.getElementById('sheetBox').replaceChildren();
+  urlsSheet.forEach(u => URL.revokeObjectURL(u));
+  urlsSheet = [];
+  aoFoto = null;
+}
+function erroSheet(msg) {
+  const e = document.querySelector('#sheetBox .sheet-erro');
+  if (e) e.textContent = msg; else mostrarErro(msg);
+}
+document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') fecharSheet(); });
+
+/* Captura de foto */
+let aoFoto = null;
+function mostrarNativa(cb) { aoFoto = cb; document.getElementById('camera').click(); }
+function pedirFoto(cb, aoCapturar) { abrirCamera(cb, aoCapturar); }
+
+async function comprimirImagem(arquivo) {
+  const img = await new Promise((res, rej) => {
+    const url = URL.createObjectURL(arquivo);
+    const i = new Image();
+    i.onload = () => { URL.revokeObjectURL(url); res(i); };
+    i.onerror = () => { URL.revokeObjectURL(url); rej(new Error('imagem inválida')); };
+    i.src = url;
+  });
+  const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * escala);
+  c.height = Math.round(img.height * escala);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((res, rej) =>
+    c.toBlob(b => (b ? res(b) : rej(new Error('falha ao gerar imagem'))), 'image/jpeg', 0.7)
+  );
+}
+
+/* Armazenamento offline (IndexedDB v3) */
+let db;
+function abrirDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('ponto-db', 4);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('batidas')) {
+        d.createObjectStore('batidas', { keyPath: 'id' }).createIndex('data', 'data');
+      }
+      if (!d.objectStoreNames.contains('justificativas')) {
+        d.createObjectStore('justificativas', { keyPath: 'id' });
+      }
+      if (!d.objectStoreNames.contains('lancamentos')) {
+        d.createObjectStore('lancamentos', { keyPath: 'id' }).createIndex('data', 'data');
+      }
+      if (!d.objectStoreNames.contains('auditoria')) {
+        d.createObjectStore('auditoria', { keyPath: 'id' }).createIndex('entidadeId', 'entidadeId');
+      }
+      if (!d.objectStoreNames.contains('config')) {
+        d.createObjectStore('config', { keyPath: 'id' });
+      }
+      if (!d.objectStoreNames.contains('fotos')) {
+        d.createObjectStore('fotos', { keyPath: 'id' });
+      }
+      /* Migração: mover fotos que estavam dentro das batidas para a loja 'fotos' */
+      const fotosStore = r.transaction.objectStore('fotos');
+      r.transaction.objectStore('batidas').openCursor().onsuccess = ev => {
+        const cur = ev.target.result;
+        if (!cur) return;
+        const rec = cur.value;
+        if (rec.foto !== undefined) {
+          if (rec.foto) fotosStore.put({ id: rec.id, blob: rec.foto });
+          const { foto, ...resto } = rec;
+          cur.update({ ...resto, temFoto: !!foto });
+        }
+        cur.continue();
+      };
+    };
+    r.onsuccess = () => { db = r.result; semear().then(res, rej); };
+    r.onerror = () => rej(r.error);
+  });
+}
+const store = (nome, modo = 'readonly') => db.transaction(nome, modo).objectStore(nome);
+const pedido = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const salvar = (nome, obj) => pedido(store(nome, 'readwrite').put(obj));
+const remover = (nome, id) => pedido(store(nome, 'readwrite').delete(id));
+const listarStore = nome => pedido(store(nome).getAll());
+const batidasDoDia = d => pedido(store('batidas').index('data').getAll(d));
+const todasBatidas = () => pedido(store('batidas').getAll());
+const fotoDaBatida = async id => (await pedido(store('fotos').get(id)))?.blob || null;
+const gravarBatida = async b => {
+  const { foto, ...resto } = b;
+  await salvar('batidas', { ...resto, temFoto: !!foto });
+  if (foto) await salvar('fotos', { id: b.id, blob: foto });
+  else await remover('fotos', b.id);
+};
+const historico = id => pedido(store('auditoria').index('entidadeId').getAll(id));
+const auditar = (acao, entidade, entidadeId, detalhes = '') =>
+  salvar('auditoria', { id: gerarId('aud'), em: new Date().toISOString(), acao, entidade, entidadeId, detalhes });
+const nomeJust = async id => (await pedido(store('justificativas').get(id)))?.nome || '';
+const obterConfig = () => pedido(store('config').get('principal'));
+
+async function semear() {
+  if (!(await listarStore('justificativas')).length) {
+    const tx = db.transaction('justificativas', 'readwrite');
+    PADROES.forEach(p => tx.objectStore('justificativas').put({ ...p, padrao: true }));
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  }
+  if (!(await obterConfig())) await salvar('config', CONFIG_PADRAO);
+}
+
+/* Estado do banco de horas, calculado a partir das batidas e das compensações */
+async function estadoBanco(cfg) {
+  const todas = await todasBatidas();
+  const porDia = {};
+  todas.forEach(b => { (porDia[b.data] ??= []).push(b); });
+  const dias = Object.keys(porDia).sort().map(d => calcularDia(porDia[d], cfg, d));
+  const creditosMap = {};
+  dias.forEach(r => { const ym = r.data.slice(0, 7); creditosMap[ym] = (creditosMap[ym] || 0) + r.banco; });
+  const creditos = Object.entries(creditosMap).map(([ym, min]) => ({ ym, min }));
+  const lanc = await listarStore('lancamentos');
+  const compensacoes = lanc.filter(l => l.minutosCompensados > 0)
+    .map(l => ({ data: l.data, min: l.minutosCompensados }));
+  const res = calcularSaldoBanco(creditos, compensacoes, cfg.prazoBancoMeses, hoje().slice(0, 7));
+  return { dias, ...res };
+}
+
+/* ---------- Início ---------- */
+async function renderInicio() {
+  const cfg = await obterConfig();
+  const dia = await batidasDoDia(hoje());
+  const prox = proximoPasso(dia);
+  document.getElementById('dataHoje').textContent =
+    new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+  document.getElementById('progresso').replaceChildren(...SEQ.map(s => {
+    const f = dia.find(b => b.tipo === s.id);
+    return h('div', { class: 'passo' + (f ? ' feito' : '') }, s.nome, h('small', { text: f ? hm(f.hora) : '—' }));
+  }));
+  document.getElementById('proximaTxt').textContent = prox ? prox.nome : 'Jornada de hoje concluída';
+  const btn = document.getElementById('btnBater');
+  btn.disabled = !prox;
+  btn.textContent = prox ? 'Bater ponto' : 'Dia concluído';
+  document.getElementById('btnManual').disabled = !prox;
+  document.getElementById('previsto').textContent = previstoHoje(cfg);
+
+  const temDados = (await todasBatidas()).length > 0;
+  const lembrar = precisaLembreteBackup(cfg.ultimoBackupDia, cfg.lembreteBackupDias ?? 30, hoje(), temDados);
+  document.getElementById('lembreteBackup').replaceChildren(...(lembrar ? [h('div', { class: 'card' },
+    h('strong', { text: 'Faça um backup' }),
+    h('div', { class: 'muted', text: cfg.ultimoBackupDia ? `Último backup: ${formatarData(cfg.ultimoBackupDia)}` : 'Nenhum backup feito ainda.' }),
+    h('button', { class: 'btn prim', text: 'Exportar backup', onclick: exportarBackup })) ] : []));
+
+  const est = await estadoBanco(cfg);
+  const mes = hoje().slice(0, 7);
+  const doMes = est.dias.filter(r => r.data.startsWith(mes));
+  const bancoMes = doMes.reduce((s, r) => s + r.banco, 0);
+  const extraMes = doMes.reduce((s, r) => s + r.extra, 0);
+  document.getElementById('bancoCard').replaceChildren(...[
+    h('strong', { text: 'Banco de horas' }),
+    h('div', { class: 'hora', text: `Saldo disponível: ${fmtMin(est.saldo)}` }),
+    h('div', { class: 'linha2', text: `Créditos do mês: ${fmtMin(bancoMes)} · Horas extras do mês: ${fmtMin(extraMes)}` }),
+    est.expirados ? h('div', { class: 'tag alerta', text: `Expirados pelo prazo: ${hhmm(est.expirados)}` }) : null,
+    est.naoAplicado ? h('div', { class: 'tag alerta', text: `Compensação sem saldo: ${hhmm(est.naoAplicado)}` }) : null,
+    h('button', { class: 'btn sec', text: 'Jornada e banco de horas', onclick: abrirConfiguracoes }),
+    h('button', { class: 'btn sec', text: 'Relatórios e backup', onclick: abrirRelatorios })
+  ].filter(Boolean));
+}
+
+let ctx = null;
+async function baterCamera() {
+  mostrarErro('');
+  const dia = await batidasDoDia(hoje());
+  const prox = proximoPasso(dia);
+  if (!prox) return;
+  ctx = { tipo: prox.id, hora: agoraHora() };
+  pedirFoto(blob => confirmarFotoBatida(blob), () => { ctx.hora = agoraHora(); });
+}
+
+function confirmarFotoBatida(blob) {
+  const corpo = h('div', {},
+    h('img', { class: 'previa', src: urlSheet(blob), alt: 'Foto da batida' }),
+    h('p', { class: 'muted', text: `Hora registrada: ${hm(ctx.hora)} · ${nomeTipo(ctx.tipo)}` }),
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn sec', text: 'Tirar outra', onclick: () => { fecharSheet(); pedirFoto(b => confirmarFotoBatida(b), () => { ctx.hora = agoraHora(); }); } }),
+      h('button', { class: 'btn prim', text: 'Confirmar', onclick: async ev => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          await gravarBatidaCamera(blob);
+          fecharSheet();
+          await renderInicio();
+        } catch (err) {
+          erroSheet(err.message);
+          btn.disabled = false;
+        }
+      } })
+    )
+  );
+  abrirSheet('Confirmar batida', corpo);
+}
+
+async function gravarBatidaCamera(blob) {
+  const dia = await batidasDoDia(hoje());
+  const atual = proximoPasso(dia);
+  if (!atual || atual.id !== ctx.tipo) throw new Error('A ordem das batidas mudou. Feche e tente novamente.');
+  const nova = {
+    id: gerarId(ctx.tipo), data: hoje(), hora: ctx.hora, tipo: ctx.tipo,
+    origem: 'camera', foto: blob, justificativaId: null, observacao: '',
+    criadoEm: new Date().toISOString()
+  };
+  const v = ordemValida([...dia, nova]);
+  if (!v.ok) throw new Error(v.msg);
+  await gravarBatida(nova);
+  await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(nova.hora)} (câmera)`);
+}
+
+/* Registro manual */
+async function abrirManual() {
+  mostrarErro('');
+  const dia = await batidasDoDia(hoje());
+  const faltam = SEQ.filter(s => !dia.some(b => b.tipo === s.id));
+  if (!faltam.length) { mostrarErro('Todas as batidas de hoje já foram registradas.'); return; }
+  const justs = (await listarStore('justificativas')).sort(byNome);
+  const agora = hm(agoraHora());
+  let foto = null;
+
+  const selTipo = h('select', {}, faltam.map((s, i) =>
+    h('option', { value: s.id, text: s.nome, ...(i === 0 ? { selected: true } : {}) })));
+  const inputHora = h('input', { type: 'time', value: agora, max: agora });
+  const selJust = h('select', {},
+    h('option', { value: '', text: 'Nenhuma (só com foto)', selected: true }),
+    justs.map(j => h('option', { value: j.id, text: j.nome })));
+  const lblFoto = h('div', { class: 'muted', text: 'Sem foto' });
+  const obs = h('textarea', { rows: '2', placeholder: 'Opcional' });
+
+  const corpo = h('div', {},
+    campo('Batida', selTipo),
+    campo('Hora', inputHora),
+    campo('Justificativa', selJust),
+    h('div', { class: 'muted', style: 'margin-top:12px' }, 'Foto (opcional se houver justificativa)'),
+    lblFoto,
+    h('button', { class: 'btn sec', type: 'button', text: 'Anexar foto', onclick: () =>
+      pedirFoto(async b => { foto = b; lblFoto.textContent = 'Foto anexada ✓'; }) }),
+    campo('Observação', obs),
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn prim', text: 'Salvar batida', onclick: async () => {
+        erroSheet('');
+        const tipo = selTipo.value;
+        const hora = inputHora.value;
+        const justId = selJust.value || null;
+        if (!hora) return erroSheet('Informe a hora da batida.');
+        const horaFull = hora.length === 5 ? `${hora}:00` : hora;
+        if (horaFull > agoraHora()) return erroSheet('A hora não pode estar no futuro.');
+        if (!foto && !justId) return erroSheet('Sem foto, a justificativa é obrigatória.');
+        const diaAtual = await batidasDoDia(hoje());
+        if (diaAtual.some(b => b.tipo === tipo)) return erroSheet(`${nomeTipo(tipo)} já foi registrada hoje.`);
+        const nova = {
+          id: gerarId(tipo), data: hoje(), hora: horaFull, tipo, origem: 'manual',
+          foto, justificativaId: justId, observacao: obs.value.trim(),
+          criadoEm: new Date().toISOString()
+        };
+        const v = ordemValida([...diaAtual, nova]);
+        if (!v.ok) return erroSheet(v.msg);
+        await gravarBatida(nova);
+        const jn = justId ? await nomeJust(justId) : '';
+        await auditar('criou', 'batida', nova.id, `${nomeTipo(tipo)} ${hm(horaFull)} (manual)${jn ? ' · ' + jn : ''}`);
+        fecharSheet();
+        await renderInicio();
+      } })
+    )
+  );
+  abrirSheet('Registrar batida manualmente', corpo);
+}
+
+/* ---------- Configurações: jornada, intervalo, vigência e prazo do banco (RF10) ---------- */
+const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0];
+async function abrirConfiguracoes() {
+  const cfg = await obterConfig();
+  const atual = vigenteEm(cfg, hoje());
+  const linhas = ORDEM_DIAS.map(dow => {
+    const j = atual.dias[dow];
+    const chk = h('input', { type: 'checkbox', ...(j ? { checked: true } : {}) });
+    const ini = h('input', { type: 'time', value: j ? j[0] : '08:00' });
+    const fim = h('input', { type: 'time', value: j ? j[1] : '18:00' });
+    return { dow, chk, ini, fim, el: h('div', { class: 'dow' }, h('span', { class: 'nomeDia', text: NOME_DIAS[dow] }), chk, ini, fim) };
+  });
+  const interv = h('input', { type: 'number', min: '0', value: String(atual.intervaloMin) });
+  const prazo = h('input', { type: 'number', min: '1', value: String(cfg.prazoBancoMeses) });
+  const vig = h('input', { type: 'date', value: hoje() });
+  const lembAtivo = h('input', { type: 'checkbox', ...(cfg.lembretes?.ativos ? { checked: true } : {}) });
+  const almocoH = h('input', { type: 'number', min: '1', step: '0.5', value: String(cfg.lembretes?.almocoAposHoras ?? 4) });
+
+  const salvarCfg = async () => {
+    erroSheet('');
+    const dias = {};
+    for (const r of linhas) {
+      if (r.chk.checked && (!r.ini.value || !r.fim.value || r.ini.value >= r.fim.value)) {
+        return erroSheet(`${NOME_DIAS[r.dow]}: a saída deve ser depois da entrada.`);
+      }
+      dias[r.dow] = r.chk.checked ? [r.ini.value, r.fim.value] : null;
+    }
+    const im = parseInt(interv.value, 10);
+    if (isNaN(im) || im < 0) return erroSheet('Intervalo inválido.');
+    const pm = parseInt(prazo.value, 10);
+    if (!pm || pm < 1) return erroSheet('Prazo do banco inválido.');
+    if (!vig.value) return erroSheet('Informe a data de vigência.');
+    if (vig.value < hoje() && !confirm('Vigência retroativa altera o cálculo dos dias a partir dessa data. Continuar?')) return;
+    const nova = { vigenteDe: vig.value, intervaloMin: im, dias };
+    const versoes = cfg.versoes.filter(v => v.vigenteDe !== nova.vigenteDe).concat(nova);
+    if (lembAtivo.checked && 'Notification' in window && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch { /* navegador sem suporte: segue sem notificação */ }
+    }
+    await salvar('config', {
+      ...cfg, versoes, prazoBancoMeses: pm,
+      lembretes: { ativos: lembAtivo.checked, almocoAposHoras: parseFloat(almocoH.value) || 4 }
+    });
+    await auditar('editou', 'configuracao', 'principal', `jornada vigente a partir de ${vig.value}, intervalo ${im} min, prazo ${pm} meses`);
+    fecharSheet();
+    await renderInicio();
+  };
+
+  abrirSheet('Jornada e banco de horas', h('div', {},
+    h('div', { class: 'muted', text: 'Marque os dias de trabalho e os horários. A mudança vale a partir da data de vigência, sem alterar dias anteriores.' }),
+    ...linhas.map(r => r.el),
+    campo('Intervalo de almoço (min)', interv),
+    campo('Vigente a partir de', vig),
+    campo('Prazo para compensar o banco (meses)', prazo),
+    h('div', { class: 'muted', style: 'margin-top:12px', text: 'Lembretes de batida: avisam no horário previsto quando a batida não foi registrada. Funcionam com o app aberto ou instalado, conforme o navegador permitir.' }),
+    h('label', { class: 'dow' }, lembAtivo, h('span', { text: 'Ativar lembretes' })),
+    campo('Horas de trabalho até o intervalo', almocoH),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarCfg }))
+  ));
+}
+
+/* ---------- Painel (RF09) ---------- */
+let mesPainel = hoje().slice(0, 7);
+const rotuloMes = ym => {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+};
+const tile = (valor, rotulo) => h('div', { class: 'tile' },
+  h('div', { class: 'v', text: valor }), h('div', { class: 'l', text: rotulo }));
+
+async function renderPainel() {
+  const cfg = await obterConfig();
+  const batidas = await todasBatidas();
+  const lancs = await listarStore('lancamentos');
+  const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
+  const est = await estadoBanco(cfg);
+  const p = gerarPainel(mesPainel, cfg, batidas, lancs, hoje(), minutos(agoraHora()));
+  document.getElementById('painelConteudo').replaceChildren(
+    h('div', { class: 'mes-nav' },
+      h('button', { class: 'btn sec auto', text: '‹', onclick: () => { mesPainel = shiftMes(mesPainel, -1); renderPainel(); } }),
+      h('strong', { text: rotuloMes(mesPainel) }),
+      h('button', { class: 'btn sec auto', text: '›', onclick: () => { mesPainel = shiftMes(mesPainel, 1); renderPainel(); } })),
+    h('div', { class: 'grid' },
+      tile(hhmm(p.trabalhadasMin), 'Horas trabalhadas'),
+      tile(fmtMin(est.saldo), 'Saldo do banco (atual)'),
+      tile(fmtMin(p.bancoMes), 'Créditos do banco no mês'),
+      tile(hhmm(p.extraMes), 'Horas extras no mês'),
+      tile(`${p.diasCompletos}/${p.diasPrevistos}`, 'Dias completos / previstos'),
+      tile(String(p.diasIncompletos), 'Dias com batida incompleta'),
+      tile(String(p.atestados), `Atestados (${p.anexosAtestados} anexo(s))`),
+      tile(String(p.declaracoes), 'Declarações de horas'),
+      tile(String(p.faltas), 'Faltas e ausências')),
+    h('div', { class: 'card', style: 'margin-top:14px' },
+      h('strong', { text: 'Justificativas do mês' }),
+      Object.keys(p.porJust).length
+        ? Object.entries(p.porJust).map(([id, n]) =>
+            h('div', { class: 'anexo-item' }, h('span', { text: justs[id] || id }), h('span', { class: 'tag', text: String(n) })))
+        : h('div', { class: 'muted', text: 'Nenhuma justificativa neste mês.' })),
+    h('div', { class: 'card' },
+      h('strong', { text: `Alertas (${p.alertas.length})` }),
+      p.alertas.length
+        ? p.alertas.map(a => h('div', { class: 'alerta-item' },
+            h('span', { class: 'tag alerta', text: formatarData(a.data) }), ` ${a.msg}`))
+        : h('div', { class: 'muted', text: 'Nenhum alerta neste mês.' }))
+  );
+}
+
+/* ---------- Registros ---------- */
+async function renderRegistros() {
+  urlsLista.forEach(u => URL.revokeObjectURL(u));
+  urlsLista = [];
+  const lista = document.getElementById('lista-batidas');
+  const todas = await todasBatidas();
+  const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
+  const cfg = await obterConfig();
+  lista.replaceChildren();
+  if (!todas.length) {
+    lista.append(h('div', { class: 'card vazio', text: 'Nenhuma batida registrada ainda.' }));
+    return;
+  }
+  const grupos = {};
+  todas.forEach(b => { (grupos[b.data] ??= []).push(b); });
+  for (const d of Object.keys(grupos).sort().reverse()) {
+    const r = calcularDia(grupos[d], cfg, d);
+    const resumo = [];
+    if (r.banco) resumo.push(`banco ${fmtMin(r.banco)}`);
+    if (r.extra) resumo.push(`extra ${fmtMin(r.extra)}`);
+    const card = h('div', { class: 'card dia' },
+      h('h3', { text: formatarData(d) }),
+      resumo.length ? h('div', { class: 'linha2', text: resumo.join(' · ') }) : null);
+    const ordenadas = [...grupos[d]].sort((a, b) => idxSeq(a.tipo) - idxSeq(b.tipo));
+    for (const b of ordenadas) card.append(await itemBatida(b, justs));
+    lista.append(card);
+  }
+}
+
+async function itemBatida(b, justs) {
+  const blob = b.temFoto ? await fotoDaBatida(b.id) : null;
+  const thumb = blob
+    ? h('img', { class: 'thumb', src: urlLista(blob), alt: 'Foto da batida' })
+    : h('div', { class: 'thumb', text: 'sem foto' });
+  const tags = [];
+  if (b.origem === 'manual') tags.push(h('span', { class: 'tag', text: 'manual' }));
+  if (!blob) tags.push(h('span', { class: 'tag alerta', text: 'sem foto' }));
+  if (b.justificativaId) tags.push(h('span', { class: 'tag', text: justs[b.justificativaId] || 'justificativa' }));
+  return h('div', { class: 'item', onclick: () => abrirEdicao(b.id) },
+    thumb,
+    h('div', { class: 'info' },
+      h('div', { class: 'hora', text: `${hm(b.hora)}  ${nomeTipo(b.tipo)}` }),
+      h('div', { class: 'linha2' }, tags)));
+}
+
+/* Edição com histórico */
+async function abrirEdicao(id) {
+  const b = await pedido(store('batidas').get(id));
+  if (!b) return;
+  const justs = (await listarStore('justificativas')).sort(byNome);
+  let foto = await fotoDaBatida(b.id);
+  let fotoMudou = false;
+
+  const inputHora = h('input', { type: 'time', value: hm(b.hora) });
+  const selJust = h('select', {},
+    h('option', { value: '', text: 'Nenhuma', selected: !b.justificativaId }),
+    justs.map(j => h('option', { value: j.id, text: j.nome, selected: j.id === b.justificativaId })));
+  const obs = h('textarea', { rows: '2', text: b.observacao || '' });
+
+  const areaFoto = h('div', {});
+  const desenharFoto = () => areaFoto.replaceChildren(
+    foto ? h('img', { class: 'previa', src: urlSheet(foto), alt: 'Foto da batida' })
+         : h('div', { class: 'muted', text: 'Sem foto' }),
+    h('button', { class: 'btn sec', type: 'button', text: foto ? 'Trocar foto' : 'Anexar foto',
+      onclick: () => pedirFoto(async bl => { foto = bl; fotoMudou = true; desenharFoto(); }) })
+  );
+  desenharFoto();
+
+  const logs = (await historico(id)).sort((x, y) => (x.em < y.em ? 1 : -1));
+  const hist = h('div', { class: 'hist' },
+    logs.length
+      ? logs.map(l => h('div', { text: `${new Date(l.em).toLocaleString('pt-BR')} · ${l.acao}${l.detalhes ? ': ' + l.detalhes : ''}` }))
+      : h('div', { text: 'Sem alterações registradas.' }));
+
+  const salvarEdicao = async () => {
+    erroSheet('');
+    const hora = inputHora.value;
+    if (!hora) return erroSheet('Informe a hora.');
+    const horaFull = hora.length === 5 ? `${hora}:00` : hora;
+    if (b.data === hoje() && horaFull > agoraHora()) return erroSheet('A hora não pode estar no futuro.');
+    const justId = selJust.value || null;
+    if (!foto && !justId) return erroSheet('Sem foto, a justificativa é obrigatória.');
+
+    const outras = (await batidasDoDia(b.data)).filter(x => x.id !== b.id);
+    const nova = { ...b, hora: horaFull, justificativaId: justId, observacao: obs.value.trim(), foto, atualizadoEm: new Date().toISOString() };
+    const v = ordemValida([...outras, nova]);
+    if (!v.ok) return erroSheet(v.msg);
+
+    const mudancas = [];
+    if (hm(b.hora) !== hm(horaFull)) mudancas.push(`hora ${hm(b.hora)}→${hm(horaFull)}`);
+    if ((b.justificativaId || null) !== justId) mudancas.push(justId ? 'justificativa alterada' : 'justificativa removida');
+    if (fotoMudou) mudancas.push(b.temFoto ? 'foto trocada' : 'foto anexada');
+    if (obs.value.trim() !== (b.observacao || '')) mudancas.push('observação alterada');
+    if (!mudancas.length) { fecharSheet(); return; }
+
+    await gravarBatida(nova);
+    await auditar('editou', 'batida', b.id, mudancas.join('; '));
+    fecharSheet();
+    await renderRegistros();
+  };
+
+  const excluir = async () => {
+    if (!confirm('Excluir esta batida? A exclusão fica registrada no histórico.')) return;
+    await remover('batidas', b.id);
+    await remover('fotos', b.id);
+    await auditar('excluiu', 'batida', b.id, `${nomeTipo(b.tipo)} ${hm(b.hora)}`);
+    fecharSheet();
+    await renderRegistros();
+  };
+
+  abrirSheet(`${nomeTipo(b.tipo)} · ${formatarData(b.data)}`, h('div', {},
+    areaFoto,
+    campo('Hora', inputHora),
+    campo('Justificativa', selJust),
+    campo('Observação', obs),
+    h('div', { class: 'muted', style: 'margin-top:12px' }, 'Histórico de alterações'),
+    hist,
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn perigo', text: 'Excluir', onclick: excluir }),
+      h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarEdicao }))
+  ));
+}
+
+/* ---------- Lançamentos ---------- */
+async function renderLancamentos() {
+  const lista = document.getElementById('lista-lanc');
+  const lanc = (await listarStore('lancamentos')).sort((a, b) => (a.data < b.data ? 1 : -1));
+  const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
+  lista.replaceChildren();
+  if (!lanc.length) {
+    lista.append(h('div', { class: 'card vazio', text: 'Nenhum lançamento. Use o botão acima para registrar ausência, atestado, declaração ou compensação de banco.' }));
+    return;
+  }
+  lanc.forEach(l => lista.append(h('div', { class: 'card clicavel', onclick: () => abrirLancamento(l.id) },
+    h('div', { class: 'hora', text: formatarData(l.data) }),
+    h('div', { class: 'linha2', text: justs[l.justificativaId] || 'Justificativa' }),
+    l.minutosCompensados ? h('div', { class: 'linha2', text: `Compensado: ${hhmm(l.minutosCompensados)}` }) : null,
+    l.descricao ? h('div', { class: 'muted', text: l.descricao }) : null,
+    h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` }))));
+}
+
+async function abrirNovoLancamento() {
+  const justs = (await listarStore('justificativas')).sort(byNome);
+  const cfg = await obterConfig();
+  const inputData = h('input', { type: 'date', value: hoje() });
+  const selJust = h('select', {}, justs.map(j => h('option', { value: j.id, text: j.nome })));
+  const campoMin = h('input', { type: 'number', min: '1', step: '1', placeholder: 'Ex.: 120' });
+  const blocoMin = h('div', { style: 'display:none' },
+    campo('Minutos a compensar do banco', campoMin),
+    h('div', { class: 'muted', text: 'O valor é descontado do saldo, do lote mais antigo ainda válido.' }));
+  selJust.addEventListener('change', () => {
+    blocoMin.style.display = selJust.value === 'just-banco' ? 'block' : 'none';
+  });
+  const desc = h('textarea', { rows: '3', placeholder: 'Ex.: consulta médica, 1 dia' });
+  const lblAnexos = h('div', { class: 'muted', text: 'Nenhum anexo' });
+  const anexos = [];
+  const inputAnexo = h('input', { type: 'file', multiple: true, accept: 'image/*,application/pdf' });
+  inputAnexo.addEventListener('change', () => {
+    for (const f of inputAnexo.files) {
+      if (f.size > LIMITE_ANEXO) { erroSheet(`"${f.name}" passa de 15 MB e não foi anexado.`); continue; }
+      anexos.push({ nome: f.name, mime: f.type || 'application/octet-stream', blob: f });
+    }
+    inputAnexo.value = '';
+    lblAnexos.textContent = anexos.length ? anexos.map(a => a.nome).join(', ') : 'Nenhum anexo';
+  });
+
+  abrirSheet('Novo lançamento', h('div', {},
+    campo('Data', inputData),
+    campo('Justificativa', selJust),
+    blocoMin,
+    campo('Descrição', desc),
+    campo('Anexos (imagem ou PDF)', inputAnexo),
+    lblAnexos,
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn prim', text: 'Salvar lançamento', onclick: async () => {
+        erroSheet('');
+        if (!inputData.value) return erroSheet('Informe a data.');
+        if (!selJust.value) return erroSheet('Escolha a justificativa.');
+        let minComp = 0;
+        if (selJust.value === 'just-banco') {
+          minComp = parseInt(campoMin.value, 10);
+          if (!minComp || minComp <= 0) return erroSheet('Informe os minutos a compensar.');
+          const est = await estadoBanco(cfg);
+          if (minComp > est.saldo) return erroSheet(`Saldo insuficiente. Disponível: ${hhmm(est.saldo)}.`);
+        }
+        if (!anexos.length && !desc.value.trim()) return erroSheet('Inclua uma descrição ou um anexo.');
+        const l = {
+          id: gerarId('lanc'), data: inputData.value, justificativaId: selJust.value,
+          descricao: desc.value.trim(), anexos, minutosCompensados: minComp,
+          criadoEm: new Date().toISOString()
+        };
+        await salvar('lancamentos', l);
+        const jn = justs.find(j => j.id === l.justificativaId)?.nome || '';
+        await auditar('criou', 'lancamento', l.id, `${jn} · ${formatarData(l.data)}${minComp ? ' · ' + hhmm(minComp) : ''}`);
+        fecharSheet();
+        await renderLancamentos();
+      } })
+    )
+  ));
+}
+
+async function abrirLancamento(id) {
+  const l = await pedido(store('lancamentos').get(id));
+  if (!l) return;
+  const jn = await nomeJust(l.justificativaId);
+  const excluir = async () => {
+    if (!confirm('Excluir este lançamento e seus anexos?')) return;
+    await remover('lancamentos', l.id);
+    await auditar('excluiu', 'lancamento', l.id, `${jn} · ${formatarData(l.data)}`);
+    fecharSheet();
+    await renderLancamentos();
+  };
+  abrirSheet(`${jn} · ${formatarData(l.data)}`, h('div', {},
+    l.minutosCompensados ? h('p', { text: `Compensado do banco: ${hhmm(l.minutosCompensados)}` }) : null,
+    l.descricao ? h('p', { text: l.descricao }) : null,
+    l.anexos.length
+      ? l.anexos.map(a => h('div', {},
+          a.mime.startsWith('image/') ? h('img', { class: 'previa', src: urlSheet(a.blob), alt: a.nome }) : null,
+          h('div', { class: 'anexo-item' },
+            h('span', { text: a.nome }),
+            h('a', { href: urlSheet(a.blob), download: a.nome, text: 'abrir' }))))
+      : h('div', { class: 'muted', text: 'Sem anexos.' }),
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn perigo', text: 'Excluir', onclick: excluir }))
+  ));
+}
+
+/* ---------- Justificativas ---------- */
+async function renderJustificativas() {
+  const lista = document.getElementById('lista-just');
+  const justs = (await listarStore('justificativas')).sort(byNome);
+  const batidas = await todasBatidas();
+  const lanc = await listarStore('lancamentos');
+  const emUso = id => batidas.some(b => b.justificativaId === id) || lanc.some(l => l.justificativaId === id);
+
+  lista.replaceChildren(...justs.map(j => {
+    const input = h('input', { value: j.nome, onchange: async e => {
+      const novo = e.target.value.trim();
+      const erro = document.getElementById('erroJust');
+      erro.textContent = '';
+      if (!novo || duplicada(justs, novo, j.id)) {
+        e.target.value = j.nome;
+        erro.textContent = novo ? 'Já existe uma justificativa com esse nome.' : 'O nome não pode ficar vazio.';
+        return;
+      }
+      if (novo === j.nome) return;
+      await salvar('justificativas', { ...j, nome: novo });
+      await auditar('editou', 'justificativa', j.id, `${j.nome} → ${novo}`);
+      await renderJustificativas();
+    } });
+    const acao = j.padrao
+      ? h('span', { class: 'tag', text: 'padrão' })
+      : h('button', { class: 'btn perigo auto', text: emUso(j.id) ? 'em uso' : 'Excluir',
+          disabled: emUso(j.id), onclick: async () => {
+            if (!confirm(`Excluir "${j.nome}"?`)) return;
+            await remover('justificativas', j.id);
+            await auditar('excluiu', 'justificativa', j.id, j.nome);
+            await renderJustificativas();
+          } });
+    return h('div', { class: 'card linha' }, input, acao);
+  }));
+}
+
+document.getElementById('btnAddJust').addEventListener('click', async () => {
+  const inp = document.getElementById('novaJust');
+  const erro = document.getElementById('erroJust');
+  const nome = inp.value.trim();
+  erro.textContent = '';
+  if (!nome) { erro.textContent = 'Digite um nome.'; return; }
+  const justs = await listarStore('justificativas');
+  if (duplicada(justs, nome, null)) { erro.textContent = 'Já existe uma justificativa com esse nome.'; return; }
+  const j = { id: gerarId('just'), nome, padrao: false };
+  await salvar('justificativas', j);
+  await auditar('criou', 'justificativa', j.id, nome);
+  inp.value = '';
+  await renderJustificativas();
+});
+
+/* ---------- Relatórios, backup e importação (Etapa 5) ---------- */
+const baixar = (nome, conteudo, tipo) => {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  const a = h('a', { href: url, download: nome });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+};
+const blobParaDataURL = blob => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result);
+  r.onerror = () => rej(r.error);
+  r.readAsDataURL(blob);
+});
+const dataUrlParaBlob = url => {
+  const mime = url.slice(5, url.indexOf(';'));
+  const bin = atob(url.slice(url.indexOf(',') + 1));
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+};
+
+async function exportarBackup() {
+  mostrarErro('');
+  const cfg = await obterConfig();
+  const batidas = [];
+  for (const b of await todasBatidas()) {
+    const blob = b.temFoto ? await fotoDaBatida(b.id) : null;
+    batidas.push({ ...b, foto: blob ? await blobParaDataURL(blob) : null });
+  }
+  const lancamentos = [];
+  for (const l of await listarStore('lancamentos')) {
+    const anexos = [];
+    for (const a of l.anexos) anexos.push({ nome: a.nome, mime: a.mime, dados: await blobParaDataURL(a.blob) });
+    lancamentos.push({ ...l, anexos });
+  }
+  const dados = {
+    batidas,
+    justificativas: await listarStore('justificativas'),
+    lancamentos,
+    auditoria: await listarStore('auditoria'),
+    config: cfg
+  };
+  const texto = JSON.stringify(dados);
+  const envelope = {
+    formato: 'ponto-backup', versao: 1, geradoEm: new Date().toISOString(),
+    contagens: Object.fromEntries(COLECOES.map(c => [c, dados[c].length])),
+    sha256: await sha256Hex(texto),
+    dados: texto
+  };
+  baixar(`ponto-backup-${hoje()}.json`, JSON.stringify(envelope), 'application/json');
+  await salvar('config', { ...cfg, ultimoBackupDia: hoje() });
+  await auditar('exportou', 'backup', 'sistema', COLECOES.map(c => `${c} ${dados[c].length}`).join(', '));
+  await renderInicio();
+}
+
+async function importarBackup(arquivo) {
+  const v = await validarBackup(await arquivo.text());
+  if (!v.ok) { erroSheet(v.msg); return; }
+  const c = v.contagens;
+  const quando = new Date(v.geradoEm).toLocaleString('pt-BR');
+  if (!confirm(`Substituir TODOS os dados atuais pelo backup de ${quando}? (${c.batidas} batidas, ${c.lancamentos} lançamentos, ${c.justificativas} justificativas). Esta ação não pode ser desfeita.`)) return;
+
+  const d = v.dados;
+  const batidas = d.batidas.map(b => ({ ...b, foto: b.foto ? dataUrlParaBlob(b.foto) : null }));
+  const lancs = d.lancamentos.map(l => ({
+    ...l,
+    anexos: l.anexos.map(a => ({ nome: a.nome, mime: a.mime, blob: dataUrlParaBlob(a.dados) }))
+  }));
+  const nomes = ['batidas', 'fotos', 'justificativas', 'lancamentos', 'auditoria', 'config'];
+  const tx = db.transaction(nomes, 'readwrite');
+  nomes.forEach(n => tx.objectStore(n).clear());
+  batidas.forEach(b => {
+    const { foto, ...resto } = b;
+    tx.objectStore('batidas').put({ ...resto, temFoto: !!foto });
+    if (foto) tx.objectStore('fotos').put({ id: b.id, blob: foto });
+  });
+  d.justificativas.forEach(j => tx.objectStore('justificativas').put(j));
+  lancs.forEach(l => tx.objectStore('lancamentos').put(l));
+  d.auditoria.forEach(a => tx.objectStore('auditoria').put(a));
+  tx.objectStore('config').put(d.config);
+  await new Promise((res, rej) => {
+    tx.oncomplete = res;
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error || new Error('importação cancelada'));
+  });
+  await auditar('importou', 'backup', 'sistema', `backup de ${quando}`);
+  fecharSheet();
+  await renderInicio();
+  mostrarErro('Backup importado com sucesso.');
+}
+
+async function dadosRelatorio(ym) {
+  const cfg = await obterConfig();
+  const batidas = await todasBatidas();
+  const lancs = await listarStore('lancamentos');
+  const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
+  const passado = ym < hoje().slice(0, 7);
+  const hojeStr = passado ? diasDoMes(ym).at(-1) : hoje();
+  const agoraMin = passado ? 1440 : minutos(agoraHora());
+  const painel = gerarPainel(ym, cfg, batidas, lancs, hojeStr, agoraMin);
+  const est = await estadoBanco(cfg);
+  const linhas = montarLinhas(ym, cfg, batidas, lancs, justs, hojeStr);
+  const lancMes = lancs.filter(l => l.data.startsWith(ym)).sort((a, b) => (a.data < b.data ? -1 : 1));
+  return { ym, painel, saldo: est.saldo, linhas, lancMes, justs };
+}
+
+function construirRelatorio(rel) {
+  const p = rel.painel;
+  const cab = titulos => h('tr', {}, titulos.map(t => h('th', { text: t })));
+  const linha = valores => h('tr', {}, valores.map(v => h('td', { text: v || '—' })));
+  return h('div', { class: 'rel' },
+    h('h2', { text: 'Relatório de ponto' }),
+    h('div', { class: 'muted', text: `Período: ${rotuloMes(rel.ym)} · Gerado em ${new Date().toLocaleString('pt-BR')}` }),
+    h('div', { class: 'grid', style: 'margin-top:10px' },
+      tile(hhmm(p.trabalhadasMin), 'Horas trabalhadas'),
+      tile(fmtMin(p.bancoMes), 'Créditos do banco no mês'),
+      tile(hhmm(p.extraMes), 'Horas extras no mês'),
+      tile(fmtMin(rel.saldo), 'Saldo do banco (atual)'),
+      tile(`${p.diasCompletos}/${p.diasPrevistos}`, 'Dias completos / previstos'),
+      tile(String(p.atestados), 'Atestados'),
+      tile(String(p.declaracoes), 'Declarações de horas'),
+      tile(String(p.faltas), 'Faltas e ausências')),
+    h('h3', { text: 'Batidas por dia' }),
+    h('div', { class: 'tabela-wrap' }, h('table', {},
+      h('thead', {}, cab(['Data', 'Entrada', 'Saída int.', 'Retorno', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas'])),
+      h('tbody', {}, rel.linhas.length
+        ? rel.linhas.map(l => linha([formatarData(l.data), l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.justificativas]))
+        : h('tr', {}, h('td', { text: 'Sem batidas no período.' }))))),
+    rel.lancMes.length ? h('h3', { text: 'Lançamentos' }) : null,
+    rel.lancMes.length ? h('div', { class: 'tabela-wrap' }, h('table', {},
+      h('thead', {}, cab(['Data', 'Justificativa', 'Descrição', 'Anexos', 'Compensado'])),
+      h('tbody', {}, rel.lancMes.map(l => linha([
+        formatarData(l.data), rel.justs[l.justificativaId], l.descricao,
+        l.anexos.map(a => a.nome).join(', '), l.minutosCompensados ? hhmm(l.minutosCompensados) : ''
+      ]))))) : null,
+    h('h3', { text: `Alertas (${p.alertas.length})` }),
+    p.alertas.length
+      ? p.alertas.map(a => h('div', { class: 'alerta-item', text: `${formatarData(a.data)}: ${a.msg}` }))
+      : h('div', { class: 'muted', text: 'Nenhum alerta neste mês.' }),
+    h('div', { class: 'assinatura', text: 'Assinatura: ____________________________________' })
+  );
+}
+
+async function abrirRelatorios() {
+  const cfg = await obterConfig();
+  const mes = h('input', { type: 'month', value: mesPainel });
+  const previa = h('div', {});
+  const pegarMes = () => {
+    if (!mes.value) { erroSheet('Escolha o mês.'); return null; }
+    return mes.value;
+  };
+  const verTela = async () => {
+    const ym = pegarMes(); if (!ym) return;
+    previa.replaceChildren(construirRelatorio(await dadosRelatorio(ym)));
+  };
+  const imprimir = async () => {
+    const ym = pegarMes(); if (!ym) return;
+    document.getElementById('relatorioImpressao').replaceChildren(construirRelatorio(await dadosRelatorio(ym)));
+    window.print();
+  };
+  const exportarCSV = async () => {
+    const ym = pegarMes(); if (!ym) return;
+    const r = await dadosRelatorio(ym);
+    baixar(`ponto-${ym}.csv`, '\uFEFF' + gerarCSV(r.linhas, r.lancMes, r.justs), 'text/csv;charset=utf-8');
+  };
+  const arq = h('input', { type: 'file', accept: '.json,application/json' });
+  arq.addEventListener('change', async () => {
+    const f = arq.files[0];
+    arq.value = '';
+    if (f) await importarBackup(f);
+  });
+  const lembrete = h('input', { type: 'number', min: '1', value: String(cfg.lembreteBackupDias ?? 30) });
+
+  abrirSheet('Relatórios e backup', h('div', {},
+    h('h3', { text: 'Relatório mensal' }),
+    campo('Mês', mes),
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn sec', text: 'Ver na tela', onclick: verTela }),
+      h('button', { class: 'btn sec', text: 'PDF (imprimir)', onclick: imprimir }),
+      h('button', { class: 'btn sec', text: 'Excel (CSV)', onclick: exportarCSV })),
+    previa,
+    h('h3', { text: 'Backup' }),
+    h('div', { class: 'muted', text: 'Seus dados ficam somente neste aparelho. Nenhuma informação é enviada para servidores.' }),
+    h('div', { class: 'muted', text: 'O backup inclui batidas, fotos, lançamentos, anexos, justificativas, configuração e histórico. A importação substitui os dados atuais.' }),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Exportar backup (.json)', onclick: exportarBackup })),
+    campo('Importar backup (.json)', arq),
+    campo('Lembrar de fazer backup a cada (dias)', lembrete),
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn sec', text: 'Salvar lembrete', onclick: async () => {
+        const n = parseInt(lembrete.value, 10);
+        if (!n || n < 1) return erroSheet('Informe um número de dias válido.');
+        await salvar('config', { ...(await obterConfig()), lembreteBackupDias: n });
+        erroSheet('');
+        await renderInicio();
+      } })))
+  );
+}
+
+/* ---------- Lembretes de batida (RF14) ---------- */
+async function notificar(titulo, corpo) {
+  if ('Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification(titulo, { body: corpo, icon: 'icon-192.png', tag: titulo });
+      return;
+    } catch { /* sem notificação do sistema: aviso dentro do app */ }
+  }
+  mostrarErro(`${titulo}. ${corpo}`);
+}
+
+let verificandoLembretes = false;
+async function verificarLembretes() {
+  if (verificandoLembretes) return;
+  verificandoLembretes = true;
+  try {
+    const cfg = await obterConfig();
+    if (!cfg?.lembretes?.ativos) return;
+    const dia = hoje();
+    if ((await listarStore('lancamentos')).some(l => l.data === dia)) return;
+    const pendentes = lembretesPendentes(cfg, await batidasDoDia(dia), dia, minutos(agoraHora()));
+    const jaAvisados = cfg.avisos?.dia === dia ? cfg.avisos.tipos : [];
+    const novos = pendentes.filter(p => !jaAvisados.includes(p.tipo));
+    if (!novos.length) return;
+    for (const p of novos) await notificar(`Bater ponto: ${nomeTipo(p.tipo)}`, 'Você ainda não registrou esta batida.');
+    await salvar('config', { ...cfg, avisos: { dia, tipos: [...jaAvisados, ...novos.map(p => p.tipo)] } });
+  } finally {
+    verificandoLembretes = false;
+  }
+}
+
+/* ---------- Câmera ao vivo (Etapa 7) ---------- */
+let camStream = null;
+let camFacing = 'environment';
+let camCb = null;
+let camAoCapturar = null;
+let camToken = 0;
+
+const cameraSuportada = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+function pararCamera() {
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
+  camStream = null;
+  const v = document.getElementById('camVideo');
+  if (v) v.srcObject = null;
+}
+
+function fecharCamera() {
+  camToken++;
+  pararCamera();
+  document.getElementById('cam').classList.remove('aberta');
+  document.getElementById('camErro').classList.remove('visivel');
+  camCb = null;
+  camAoCapturar = null;
+}
+
+function posicionarMoldura() {
+  const wrap = document.getElementById('camWrap');
+  const m = calcularMoldura(wrap.clientWidth, wrap.clientHeight);
+  Object.assign(document.getElementById('camMoldura').style, {
+    left: `${m.x}px`, top: `${m.y}px`, width: `${m.w}px`, height: `${m.h}px`
+  });
+}
+
+async function iniciarCamera() {
+  pararCamera();
+  const token = ++camToken;
+  document.getElementById('camErro').classList.remove('visivel');
+  document.getElementById('camCapturar').disabled = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: camFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    if (token !== camToken) { stream.getTracks().forEach(t => t.stop()); return; }
+    camStream = stream;
+    const v = document.getElementById('camVideo');
+    v.srcObject = stream;
+    await v.play().catch(() => {});
+    posicionarMoldura();
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    document.getElementById('camTrocar').disabled = cams.length < 2;
+    document.getElementById('camCapturar').disabled = false;
+  } catch (err) {
+    if (token !== camToken) return;
+    const txt = err?.name === 'NotAllowedError'
+      ? 'A câmera está bloqueada para este site. Libere o acesso nas configurações do navegador ou use a câmera do celular.'
+      : 'Não foi possível abrir a câmera neste aparelho. Use a câmera do celular.';
+    document.getElementById('camErroTxt').textContent = txt;
+    document.getElementById('camErro').classList.add('visivel');
+  }
+}
+
+function abrirCamera(cb, aoCapturar) {
+  if (!cameraSuportada()) { mostrarNativa(cb); return; }
+  camCb = cb;
+  camAoCapturar = aoCapturar || null;
+  camFacing = 'environment';
+  document.getElementById('cam').classList.add('aberta');
+  iniciarCamera();
+}
+
+async function capturarFoto() {
+  const v = document.getElementById('camVideo');
+  if (!v.videoWidth) return;
+  const btn = document.getElementById('camCapturar');
+  btn.disabled = true;
+  try {
+    const wrap = document.getElementById('camWrap');
+    const rec = calcularRecorte(wrap.clientWidth, wrap.clientHeight, v.videoWidth, v.videoHeight);
+    const esc = Math.min(1, 1280 / rec.sw);
+    const c = document.createElement('canvas');
+    c.width = Math.round(rec.sw * esc);
+    c.height = Math.round(rec.sh * esc);
+    c.getContext('2d').drawImage(v, rec.sx, rec.sy, rec.sw, rec.sh, 0, 0, c.width, c.height);
+    const blob = await new Promise((res, rej) =>
+      c.toBlob(b => (b ? res(b) : rej(new Error('falha ao gerar imagem'))), 'image/jpeg', 0.7));
+    if (camAoCapturar) camAoCapturar();
+    const cb = camCb;
+    fecharCamera();
+    if (cb) await cb(blob);
+  } catch {
+    mostrarErro('Não foi possível capturar a foto. Tente novamente.');
+    btn.disabled = false;
+  }
+}
+
+async function trocarCamera() {
+  camFacing = camFacing === 'environment' ? 'user' : 'environment';
+  await iniciarCamera();
+}
+
+/* ---------- Navegação ---------- */
+const TELAS = {
+  inicio: renderInicio,
+  painel: renderPainel,
+  registros: renderRegistros,
+  lancamentos: renderLancamentos,
+  justificativas: renderJustificativas
+};
+document.querySelectorAll('nav button').forEach(b => {
+  b.addEventListener('click', () => {
+    const tela = b.dataset.tela;
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('ativo', x === b));
+    Object.keys(TELAS).forEach(k => { document.getElementById('t-' + k).hidden = k !== tela; });
+    TELAS[tela]();
+  });
+});
+
+/* ---------- Inicialização ---------- */
+document.getElementById('camera').addEventListener('change', async e => {
+  const arquivo = e.target.files[0];
+  e.target.value = '';
+  if (!arquivo) return;
+  const cb = aoFoto;
+  aoFoto = null;
+  try {
+    const blob = await comprimirImagem(arquivo);
+    if (cb) await cb(blob);
+  } catch {
+    mostrarErro('Não foi possível ler a foto. Tente novamente.');
+  }
+});
+
+(async () => {
+  try {
+    await abrirDB();
+  } catch {
+    mostrarErro('Não foi possível abrir o armazenamento deste navegador.');
+    return;
+  }
+  const relogio = document.getElementById('relogio');
+  relogio.textContent = agoraHora();
+  setInterval(() => { relogio.textContent = agoraHora(); }, 1000);
+  document.getElementById('btnBater').addEventListener('click', baterCamera);
+  document.getElementById('btnManual').addEventListener('click', abrirManual);
+  document.getElementById('btnNovoLanc').addEventListener('click', abrirNovoLancamento);
+  document.getElementById('camCapturar').addEventListener('click', capturarFoto);
+  document.getElementById('camTrocar').addEventListener('click', trocarCamera);
+  document.getElementById('camCancelar').addEventListener('click', fecharCamera);
+  document.getElementById('camVoltar').addEventListener('click', fecharCamera);
+  document.getElementById('camUsarNativa').addEventListener('click', () => {
+    const cb = camCb;
+    fecharCamera();
+    if (cb) mostrarNativa(cb);
+  });
+  window.addEventListener('resize', () => { if (camStream) posicionarMoldura(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) fecharCamera(); });
+  await renderInicio();
+  setInterval(() => { if (!document.getElementById('t-inicio').hidden) renderInicio(); }, 60000);
+  setInterval(verificarLembretes, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarLembretes(); });
+  verificarLembretes();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
