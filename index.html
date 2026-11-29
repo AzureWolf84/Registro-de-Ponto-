@@ -96,6 +96,13 @@ label{display:block;font-size:13px;color:var(--muted);margin-top:12px}
 #camBarra button{flex:1;padding:16px 8px;border:0;border-radius:14px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;background:#1f2633;color:#fff}
 #camBarra button:disabled{opacity:.4;cursor:not-allowed}
 #camCapturar{flex:1.6!important;background:#fff!important;color:#000!important}
+#camFlash{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:2;padding:10px 18px;border:0;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
+#camFlash[hidden]{display:none}
+#camNiveis{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:2;display:flex;gap:4px;background:rgba(0,0,0,.6);border-radius:999px;padding:4px}
+#camNiveis button{border:0;background:transparent;color:#fff;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
+#camNiveis button.ativo{background:#fff;color:#000}
+#camDica{top:calc(58px + env(safe-area-inset-top,0px))}
+progress{width:100%;margin-top:10px}
 .tabela-wrap{overflow-x:auto;margin-top:6px}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;white-space:nowrap}
@@ -119,6 +126,7 @@ th{color:var(--muted);font-weight:600}
 <main>
   <section id="t-inicio">
     <div id="lembreteBackup"></div>
+    <div id="migracao"></div>
     <div class="card">
       <div class="relogio" id="relogio">--:--:--</div>
       <div class="data" id="dataHoje"></div>
@@ -168,12 +176,19 @@ th{color:var(--muted);font-weight:600}
 
 <div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+<input type="file" id="galeria" accept="image/*" hidden>
 
 <div id="cam" role="dialog" aria-modal="true" aria-label="Câmera">
   <div id="camWrap">
+    <div id="camNiveis">
+      <button type="button" data-nivel="maxima" class="ativo">Máxima</button>
+      <button type="button" data-nivel="equilibrada">Equilibrada</button>
+      <button type="button" data-nivel="economia">Economia</button>
+    </div>
     <video id="camVideo" playsinline muted autoplay></video>
     <div id="camMoldura"></div>
     <div id="camDica">Posicione o registro dentro da moldura</div>
+    <button id="camFlash" type="button" hidden>Flash: Automático</button>
     <div id="camErro">
       <div id="camErroTxt"></div>
       <button class="prim" id="camUsarNativa" type="button">Usar a câmera do celular</button>
@@ -479,6 +494,61 @@ const calcularRecorte = (ew, eh, vw, vh) => {
   const oy = (vh * escala - eh) / 2;
   return { sx: (m.x + ox) / escala, sy: (m.y + oy) / escala, sw: m.w / escala, sh: m.h / escala };
 };
+
+/* Flash, luminosidade e qualidade máxima (Etapa 8) */
+const MODOS_FLASH = ['desligado', 'ligado', 'automatico'];
+const proximoModoFlash = m => MODOS_FLASH[(MODOS_FLASH.indexOf(m) + 1) % MODOS_FLASH.length];
+/* Luminosidade média (0 a 255) a partir de dados RGBA de uma amostra */
+const luminanciaMedia = dados => {
+  let soma = 0, n = 0;
+  for (let i = 0; i < dados.length; i += 4) {
+    soma += 0.299 * dados[i] + 0.587 * dados[i + 1] + 0.114 * dados[i + 2];
+    n++;
+  }
+  return n ? soma / n : 0;
+};
+/* Histerese: liga abaixo do limiar e só desliga acima dele + margem, evitando piscar */
+const decidirFlash = (lum, ligadoAgora, limiar = 60, margem = 10) =>
+  ligadoAgora ? lum < limiar + margem : lum < limiar;
+const deveFlashAgora = (modo, lum, ligadoAgora) =>
+  modo === 'ligado' ? true : modo === 'desligado' ? false : decidirFlash(lum, ligadoAgora);
+/* Mantém a maior resolução possível, limitada ao lado máximo de saída */
+const LIMITE_LADO_SAIDA = 4096;
+const dimensoesSaida = (sw, sh, limite = LIMITE_LADO_SAIDA) => {
+  const k = Math.min(1, limite / Math.max(sw, sh));
+  return { w: Math.round(sw * k), h: Math.round(sh * k) };
+};
+const LIMITE_AVISO_FOTO = 3 * 1048576;
+const textoTamanho = bytes => {
+  const mb = (bytes / 1048576).toFixed(1);
+  return bytes > LIMITE_AVISO_FOTO
+    ? `Foto de ${mb} MB: ocupa mais espaço do aparelho`
+    : `Foto de ${mb} MB`;
+};
+
+/* Níveis de qualidade, redução e lotes (Etapa 9) */
+const NIVEIS = {
+  maxima:      { id: 'maxima',      rotulo: 'Máxima',      lado: null, jpeg: 0.92 },
+  equilibrada: { id: 'equilibrada', rotulo: 'Equilibrada', lado: 1920, jpeg: 0.80 },
+  economia:    { id: 'economia',    rotulo: 'Economia',    lado: 1280, jpeg: 0.60 }
+};
+const LADO_MINIMO_LEGIVEL = 1280;
+/* Maior lado nunca fica abaixo de 1280 px e nunca aumenta a imagem */
+const dimensoesPorNivel = (sw, sh, nivel, limiteMaximo = LIMITE_LADO_SAIDA) => {
+  const teto = Math.max(nivel.lado ?? limiteMaximo, LADO_MINIMO_LEGIVEL);
+  const k = Math.min(1, teto / Math.max(sw, sh));
+  return { w: Math.round(sw * k), h: Math.round(sh * k) };
+};
+const precisaProcessar = (w, h, nivel) => {
+  const d = dimensoesPorNivel(w, h, nivel);
+  return d.w < w || d.h < h;
+};
+const dividirLotes = (lista, tamanho) => {
+  const lotes = [];
+  for (let i = 0; i < lista.length; i += tamanho) lotes.push(lista.slice(i, i + tamanho));
+  return lotes;
+};
+const LIMITE_MIGRACAO = NIVEIS.equilibrada.lado;
 /*REGRAS-FIM*/
 
 const PADROES = [
@@ -727,6 +797,8 @@ function confirmarFotoBatida(blob) {
   const corpo = h('div', {},
     h('img', { class: 'previa', src: urlSheet(blob), alt: 'Foto da batida' }),
     h('p', { class: 'muted', text: `Hora registrada: ${hm(ctx.hora)} · ${nomeTipo(ctx.tipo)}` }),
+    h('p', { class: 'muted', text: textoTamanho(blob) }),
+    h('p', { class: 'erro', id: 'avisoEspaco', text: '' }),
     h('div', { class: 'acoes' },
       h('button', { class: 'btn sec', text: 'Tirar outra', onclick: () => { fecharSheet(); pedirFoto(b => confirmarFotoBatida(b), () => { ctx.hora = agoraHora(); }); } }),
       h('button', { class: 'btn prim', text: 'Confirmar', onclick: async ev => {
@@ -744,6 +816,7 @@ function confirmarFotoBatida(blob) {
     )
   );
   abrirSheet('Confirmar batida', corpo);
+  textoEspaco().then(t => { const el = document.getElementById('avisoEspaco'); if (el) el.textContent = t; });
 }
 
 async function gravarBatidaCamera(blob) {
@@ -985,11 +1058,13 @@ async function abrirEdicao(id) {
   const obs = h('textarea', { rows: '2', text: b.observacao || '' });
 
   const areaFoto = h('div', {});
+  const aoEscolherFoto = async bl => { foto = bl; fotoMudou = true; desenharFoto(); };
   const desenharFoto = () => areaFoto.replaceChildren(
     foto ? h('img', { class: 'previa', src: urlSheet(foto), alt: 'Foto da batida' })
          : h('div', { class: 'muted', text: 'Sem foto' }),
-    h('button', { class: 'btn sec', type: 'button', text: foto ? 'Trocar foto' : 'Anexar foto',
-      onclick: () => pedirFoto(async bl => { foto = bl; fotoMudou = true; desenharFoto(); }) })
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn sec', type: 'button', text: 'Tirar foto', onclick: () => pedirFoto(aoEscolherFoto) }),
+      h('button', { class: 'btn sec', type: 'button', text: 'Escolher da galeria', onclick: () => pedirGaleria(aoEscolherFoto) }))
   );
   desenharFoto();
 
@@ -1204,13 +1279,14 @@ document.getElementById('btnAddJust').addEventListener('click', async () => {
 });
 
 /* ---------- Relatórios, backup e importação (Etapa 5) ---------- */
-const baixar = (nome, conteudo, tipo) => {
+const baixar = async (nome, conteudo, tipo) => {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
   const a = h('a', { href: url, download: nome });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return true;
 };
 const blobParaDataURL = blob => new Promise((res, rej) => {
   const r = new FileReader();
@@ -1254,10 +1330,12 @@ async function exportarBackup() {
     sha256: await sha256Hex(texto),
     dados: texto
   };
-  baixar(`ponto-backup-${hoje()}.json`, JSON.stringify(envelope), 'application/json');
+  const salvo = await baixar(`ponto-backup-${hoje()}.json`, JSON.stringify(envelope), 'application/json');
+  if (!salvo) return false;
   await salvar('config', { ...cfg, ultimoBackupDia: hoje() });
   await auditar('exportou', 'backup', 'sistema', COLECOES.map(c => `${c} ${dados[c].length}`).join(', '));
   await renderInicio();
+  return true;
 }
 
 async function importarBackup(arquivo) {
@@ -1441,10 +1519,21 @@ let camFacing = 'environment';
 let camCb = null;
 let camAoCapturar = null;
 let camToken = 0;
+let flashSuportado = null;   // null = desconhecido, true/false após iniciar a câmera
+let camModoFlash = 'automatico';
+let camLigado = false;       // estado real do flash
+let camLuzTimer = null;
+let camTorchBusy = false;
+let amostraLuz = null;
+let camNivel = 'maxima';
+const ROTULO_FLASH = { desligado: 'Desligado', ligado: 'Ligado', automatico: 'Automático' };
 
 const cameraSuportada = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 
 function pararCamera() {
+  clearInterval(camLuzTimer);
+  camLuzTimer = null;
+  camLigado = false;
   if (camStream) camStream.getTracks().forEach(t => t.stop());
   camStream = null;
   const v = document.getElementById('camVideo');
@@ -1475,7 +1564,7 @@ async function iniciarCamera() {
   document.getElementById('camCapturar').disabled = true;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: camFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: { ideal: camFacing }, width: { ideal: 4096 }, height: { ideal: 2160 } },
       audio: false
     });
     if (token !== camToken) { stream.getTracks().forEach(t => t.stop()); return; }
@@ -1487,6 +1576,16 @@ async function iniciarCamera() {
     const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
     document.getElementById('camTrocar').disabled = cams.length < 2;
     document.getElementById('camCapturar').disabled = false;
+    const caps = stream.getVideoTracks()[0]?.getCapabilities?.() || {};
+    flashSuportado = !!caps.torch;
+    atualizarBotaoFlash();
+    camLuzTimer = setInterval(() => {
+      if (camModoFlash === 'automatico' && flashSuportado) {
+        const lum = medirLuz();
+        if (lum != null) aplicarModoFlash(lum);
+      }
+    }, 700);
+    if (camModoFlash === 'ligado') aplicarModoFlash(0);
   } catch (err) {
     if (token !== camToken) return;
     const txt = err?.name === 'NotAllowedError'
@@ -1502,7 +1601,11 @@ function abrirCamera(cb, aoCapturar) {
   camCb = cb;
   camAoCapturar = aoCapturar || null;
   camFacing = 'environment';
+  flashSuportado = null;
+  camNivel = 'maxima';
+  atualizarNiveis();
   document.getElementById('cam').classList.add('aberta');
+  obterConfig().then(c => { camModoFlash = c?.flash ?? 'automatico'; atualizarBotaoFlash(); });
   iniciarCamera();
 }
 
@@ -1514,13 +1617,14 @@ async function capturarFoto() {
   try {
     const wrap = document.getElementById('camWrap');
     const rec = calcularRecorte(wrap.clientWidth, wrap.clientHeight, v.videoWidth, v.videoHeight);
-    const esc = Math.min(1, 1280 / rec.sw);
+    const nivel = NIVEIS[camNivel];
+    const dim = dimensoesPorNivel(rec.sw, rec.sh, nivel);
     const c = document.createElement('canvas');
-    c.width = Math.round(rec.sw * esc);
-    c.height = Math.round(rec.sh * esc);
-    c.getContext('2d').drawImage(v, rec.sx, rec.sy, rec.sw, rec.sh, 0, 0, c.width, c.height);
+    c.width = dim.w;
+    c.height = dim.h;
+    c.getContext('2d').drawImage(v, rec.sx, rec.sy, rec.sw, rec.sh, 0, 0, dim.w, dim.h);
     const blob = await new Promise((res, rej) =>
-      c.toBlob(b => (b ? res(b) : rej(new Error('falha ao gerar imagem'))), 'image/jpeg', 0.7));
+      c.toBlob(b => (b ? res(b) : rej(new Error('falha ao gerar imagem'))), 'image/jpeg', nivel.jpeg));
     if (camAoCapturar) camAoCapturar();
     const cb = camCb;
     fecharCamera();
@@ -1534,6 +1638,180 @@ async function capturarFoto() {
 async function trocarCamera() {
   camFacing = camFacing === 'environment' ? 'user' : 'environment';
   await iniciarCamera();
+}
+
+/* ---------- Flash e luminosidade (Etapa 8) ---------- */
+function atualizarBotaoFlash() {
+  const b = document.getElementById('camFlash');
+  b.hidden = flashSuportado !== true;
+  b.textContent = `Flash: ${ROTULO_FLASH[camModoFlash] || 'Automático'}`;
+  document.getElementById('camDica').textContent = flashSuportado === false
+    ? 'Flash indisponível neste aparelho. Use a câmera nativa, que tem flash.'
+    : 'Posicione o registro dentro da moldura';
+}
+
+function medirLuz() {
+  const v = document.getElementById('camVideo');
+  if (!v.videoWidth) return null;
+  if (!amostraLuz) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 36;
+    amostraLuz = { c, ctx: c.getContext('2d', { willReadFrequently: true }) };
+  }
+  amostraLuz.ctx.drawImage(v, 0, 0, 64, 36);
+  return luminanciaMedia(amostraLuz.ctx.getImageData(0, 0, 64, 36).data);
+}
+
+async function setTorch(on) {
+  const t = camStream?.getVideoTracks()[0];
+  if (!t || !flashSuportado) return;
+  try {
+    await t.applyConstraints({ advanced: [{ torch: on }] });
+    camLigado = on;
+  } catch {
+    flashSuportado = false;
+    atualizarBotaoFlash();
+  }
+}
+
+async function aplicarModoFlash(lum) {
+  if (!flashSuportado || camTorchBusy) return;
+  const deve = deveFlashAgora(camModoFlash, lum ?? 0, camLigado);
+  if (deve === camLigado) return;
+  camTorchBusy = true;
+  await setTorch(deve);
+  camTorchBusy = false;
+}
+
+async function ciclarFlash() {
+  camModoFlash = proximoModoFlash(camModoFlash);
+  atualizarBotaoFlash();
+  const cfg = await obterConfig();
+  await salvar('config', { ...cfg, flash: camModoFlash });
+  if (camModoFlash === 'ligado') await setTorch(true);
+  else if (camModoFlash === 'desligado') await setTorch(false);
+  else {
+    const lum = medirLuz();
+    if (lum != null) await aplicarModoFlash(lum);
+  }
+}
+
+/* Aviso de espaço: só quando o navegador informa pouco espaço livre */
+async function textoEspaco() {
+  try {
+    const e = await navigator.storage.estimate();
+    if (e.quota && e.quota - e.usage < 50 * 1048576) {
+      return 'Pouco espaço disponível no aparelho. Exporte um backup e libere espaço.';
+    }
+  } catch { /* navegador sem estimativa de armazenamento */ }
+  return '';
+}
+
+/* ---------- Qualidade, galeria e redução (Etapa 9) ---------- */
+function atualizarNiveis() {
+  document.querySelectorAll('#camNiveis button').forEach(b =>
+    b.classList.toggle('ativo', b.dataset.nivel === camNivel));
+}
+
+let aoGaleria = null;
+function pedirGaleria(cb) { aoGaleria = cb; document.getElementById('galeria').click(); }
+
+async function carregarImagem(blob) {
+  if (window.createImageBitmap) {
+    const bmp = await createImageBitmap(blob);
+    return { fonte: bmp, w: bmp.width, h: bmp.height, fechar: () => bmp.close() };
+  }
+  const url = URL.createObjectURL(blob);
+  const img = await new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = () => rej(new Error('imagem inválida'));
+    i.src = url;
+  });
+  return { fonte: img, w: img.naturalWidth, h: img.naturalHeight, fechar: () => URL.revokeObjectURL(url) };
+}
+
+async function reduzirBlob(blob, nivel) {
+  const img = await carregarImagem(blob);
+  const d = dimensoesPorNivel(img.w, img.h, nivel);
+  const c = document.createElement('canvas');
+  c.width = d.w;
+  c.height = d.h;
+  c.getContext('2d').drawImage(img.fonte, 0, 0, d.w, d.h);
+  img.fechar();
+  return new Promise((res, rej) =>
+    c.toBlob(b => (b ? res(b) : rej(new Error('falha ao reduzir'))), 'image/jpeg', nivel.jpeg));
+}
+
+/* Devolve a própria foto quando não precisa de redução, ou quando a redução a deixaria maior */
+async function reduzirSeNecessario(blob, nivel) {
+  const img = await carregarImagem(blob);
+  const precisa = precisaProcessar(img.w, img.h, nivel);
+  img.fechar();
+  if (!precisa) return blob;
+  const nova = await reduzirBlob(blob, nivel);
+  return nova.size < blob.size ? nova : blob;
+}
+
+const mb = bytes => (bytes / 1048576).toFixed(1);
+
+async function reduzirFotosAntigas(setProgresso) {
+  const batidas = (await todasBatidas()).filter(b => b.temFoto);
+  const nivel = { ...NIVEIS.equilibrada, lado: LIMITE_MIGRACAO };
+  let feitas = 0, reduzidas = 0, liberado = 0;
+  for (const lote of dividirLotes(batidas, 5)) {
+    for (const b of lote) {
+      const blob = await fotoDaBatida(b.id);
+      if (blob) {
+        const nova = await reduzirSeNecessario(blob, nivel);
+        if (nova !== blob) {
+          await salvar('fotos', { id: b.id, blob: nova });
+          reduzidas++;
+          liberado += blob.size - nova.size;
+        }
+      }
+      feitas++;
+    }
+    setProgresso(batidas.length ? feitas / batidas.length : 1);
+    await new Promise(r => setTimeout(r, 0));
+  }
+  return { reduzidas, liberado, total: batidas.length };
+}
+
+async function verificarMigracao() {
+  const cfg = await obterConfig();
+  if (cfg?.migracaoQualidade === 'v1') return;
+  const temFotos = (await todasBatidas()).some(b => b.temFoto);
+  if (!temFotos) {
+    await salvar('config', { ...cfg, migracaoQualidade: 'v1' });
+    return;
+  }
+  mostrarCardMigracao();
+}
+
+function mostrarCardMigracao() {
+  const barra = h('progress', { max: '1', value: '0' });
+  const btn = h('button', { class: 'btn prim', type: 'button', text: 'Exportar backup e reduzir fotos', onclick: async ev => {
+    ev.currentTarget.disabled = true;
+    const salvo = await exportarBackup();
+    if (!salvo) {
+      mostrarErro('Redução cancelada: o backup não foi salvo.');
+      ev.currentTarget.disabled = false;
+      return;
+    }
+    const r = await reduzirFotosAntigas(p => { barra.value = p; });
+    const cfg = await obterConfig();
+    await salvar('config', { ...cfg, migracaoQualidade: 'v1' });
+    await auditar('reduziu', 'fotos', 'sistema', `${r.reduzidas} de ${r.total} fotos, ${mb(r.liberado)} MB liberados`);
+    document.getElementById('migracao').replaceChildren(h('div', { class: 'card' },
+      h('strong', { text: 'Fotos reduzidas' }),
+      h('div', { class: 'muted', text: `${r.reduzidas} fotos reduzidas · ${mb(r.liberado)} MB liberados` })));
+  } });
+  document.getElementById('migracao').replaceChildren(h('div', { class: 'card' },
+    h('strong', { text: 'Economize espaço' }),
+    h('div', { class: 'muted', text: 'Suas fotos antigas podem ocupar muito espaço. Antes de reduzi-las para o nível Equilibrada, exporte um backup de segurança.' }),
+    barra, btn));
 }
 
 /* ---------- Navegação ---------- */
@@ -1582,6 +1860,27 @@ document.getElementById('camera').addEventListener('change', async e => {
   document.getElementById('btnManual').addEventListener('click', abrirManual);
   document.getElementById('btnNovoLanc').addEventListener('click', abrirNovoLancamento);
   document.getElementById('camCapturar').addEventListener('click', capturarFoto);
+  document.getElementById('camFlash').addEventListener('click', ciclarFlash);
+  document.querySelectorAll('#camNiveis button').forEach(b => b.addEventListener('click', async () => {
+    camNivel = b.dataset.nivel;
+    atualizarNiveis();
+    const cfg = await obterConfig();
+    await salvar('config', { ...cfg, nivelQualidade: camNivel });
+  }));
+  document.getElementById('galeria').addEventListener('change', async e => {
+    const arq = e.target.files[0];
+    e.target.value = '';
+    const cb = aoGaleria;
+    aoGaleria = null;
+    if (!arq || !cb) return;
+    try {
+      const cfg = await obterConfig();
+      const nivel = NIVEIS[cfg?.nivelQualidade ?? 'maxima'];
+      await cb(await reduzirSeNecessario(arq, nivel));
+    } catch {
+      erroSheet('Não foi possível ler esta imagem. Use JPEG ou PNG, ou tire a foto com a câmera.');
+    }
+  });
   document.getElementById('camTrocar').addEventListener('click', trocarCamera);
   document.getElementById('camCancelar').addEventListener('click', fecharCamera);
   document.getElementById('camVoltar').addEventListener('click', fecharCamera);
@@ -1594,6 +1893,7 @@ document.getElementById('camera').addEventListener('change', async e => {
   document.addEventListener('visibilitychange', () => { if (document.hidden) fecharCamera(); });
   await renderInicio();
   setInterval(() => { if (!document.getElementById('t-inicio').hidden) renderInicio(); }, 60000);
+  verificarMigracao();
   setInterval(verificarLembretes, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarLembretes(); });
   verificarLembretes();
