@@ -549,6 +549,20 @@ const dividirLotes = (lista, tamanho) => {
   return lotes;
 };
 const LIMITE_MIGRACAO = NIVEIS.equilibrada.lado;
+
+/* Correção do tipo de batida (Etapa 10) */
+const tiposLivres = batidasDia => {
+  const usados = new Set(batidasDia.map(b => b.tipo));
+  return SEQ.filter(s => !usados.has(s.id));
+};
+/* Valida uma batida nova ou alterada: tipo não pode repetir no dia e a ordem dos horários deve valer.
+   'batida.id' pode existir em 'dia' (edição) ou não (nova). */
+const validarBatida = (dia, batida) => {
+  if (dia.some(x => x.id !== batida.id && x.tipo === batida.tipo)) {
+    return { ok: false, msg: `${nomeTipo(batida.tipo)} já foi registrada neste dia.` };
+  }
+  return ordemValida([...dia.filter(x => x.id !== batida.id), batida]);
+};
 /*REGRAS-FIM*/
 
 const PADROES = [
@@ -793,10 +807,17 @@ async function baterCamera() {
   pedirFoto(blob => confirmarFotoBatida(blob), () => { ctx.hora = agoraHora(); });
 }
 
-function confirmarFotoBatida(blob) {
+async function confirmarFotoBatida(blob) {
+  const dia = await batidasDoDia(hoje());
+  const livres = tiposLivres(dia);
+  if (!livres.some(s => s.id === ctx.tipo)) ctx.tipo = livres[0]?.id ?? ctx.tipo;
+  const selTipo = h('select', {}, livres.map(s =>
+    h('option', { value: s.id, text: s.nome, selected: s.id === ctx.tipo })));
+  selTipo.addEventListener('change', () => { ctx.tipo = selTipo.value; });
   const corpo = h('div', {},
     h('img', { class: 'previa', src: urlSheet(blob), alt: 'Foto da batida' }),
-    h('p', { class: 'muted', text: `Hora registrada: ${hm(ctx.hora)} · ${nomeTipo(ctx.tipo)}` }),
+    campo('Esta batida é', selTipo),
+    h('p', { class: 'muted', text: `Hora registrada: ${hm(ctx.hora)}` }),
     h('p', { class: 'muted', text: textoTamanho(blob) }),
     h('p', { class: 'erro', id: 'avisoEspaco', text: '' }),
     h('div', { class: 'acoes' },
@@ -821,14 +842,12 @@ function confirmarFotoBatida(blob) {
 
 async function gravarBatidaCamera(blob) {
   const dia = await batidasDoDia(hoje());
-  const atual = proximoPasso(dia);
-  if (!atual || atual.id !== ctx.tipo) throw new Error('A ordem das batidas mudou. Feche e tente novamente.');
   const nova = {
     id: gerarId(ctx.tipo), data: hoje(), hora: ctx.hora, tipo: ctx.tipo,
     origem: 'camera', foto: blob, justificativaId: null, observacao: '',
     criadoEm: new Date().toISOString()
   };
-  const v = ordemValida([...dia, nova]);
+  const v = validarBatida(dia, nova);
   if (!v.ok) throw new Error(v.msg);
   await gravarBatida(nova);
   await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(nova.hora)} (câmera)`);
@@ -1056,6 +1075,10 @@ async function abrirEdicao(id) {
     h('option', { value: '', text: 'Nenhuma', selected: !b.justificativaId }),
     justs.map(j => h('option', { value: j.id, text: j.nome, selected: j.id === b.justificativaId })));
   const obs = h('textarea', { rows: '2', text: b.observacao || '' });
+  const outrasDia = (await batidasDoDia(b.data)).filter(x => x.id !== b.id);
+  const selTipo = h('select', {}, SEQ
+    .filter(s => s.id === b.tipo || !outrasDia.some(x => x.tipo === s.id))
+    .map(s => h('option', { value: s.id, text: s.nome, selected: s.id === b.tipo })));
 
   const areaFoto = h('div', {});
   const aoEscolherFoto = async bl => { foto = bl; fotoMudou = true; desenharFoto(); };
@@ -1083,12 +1106,12 @@ async function abrirEdicao(id) {
     const justId = selJust.value || null;
     if (!foto && !justId) return erroSheet('Sem foto, a justificativa é obrigatória.');
 
-    const outras = (await batidasDoDia(b.data)).filter(x => x.id !== b.id);
-    const nova = { ...b, hora: horaFull, justificativaId: justId, observacao: obs.value.trim(), foto, atualizadoEm: new Date().toISOString() };
-    const v = ordemValida([...outras, nova]);
+    const nova = { ...b, tipo: selTipo.value, hora: horaFull, justificativaId: justId, observacao: obs.value.trim(), foto, atualizadoEm: new Date().toISOString() };
+    const v = validarBatida(await batidasDoDia(b.data), nova);
     if (!v.ok) return erroSheet(v.msg);
 
     const mudancas = [];
+    if (nova.tipo !== b.tipo) mudancas.push(`tipo ${nomeTipo(b.tipo)}→${nomeTipo(nova.tipo)}`);
     if (hm(b.hora) !== hm(horaFull)) mudancas.push(`hora ${hm(b.hora)}→${hm(horaFull)}`);
     if ((b.justificativaId || null) !== justId) mudancas.push(justId ? 'justificativa alterada' : 'justificativa removida');
     if (fotoMudou) mudancas.push(b.temFoto ? 'foto trocada' : 'foto anexada');
@@ -1112,6 +1135,7 @@ async function abrirEdicao(id) {
 
   abrirSheet(`${nomeTipo(b.tipo)} · ${formatarData(b.data)}`, h('div', {},
     areaFoto,
+    campo('Tipo', selTipo),
     campo('Hora', inputHora),
     campo('Justificativa', selJust),
     campo('Observação', obs),
