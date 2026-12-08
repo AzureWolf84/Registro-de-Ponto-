@@ -71,6 +71,9 @@ label{display:block;font-size:13px;color:var(--muted);margin-top:12px}
 .hist div{padding:6px 0;border-top:1px solid var(--line)}
 .anexo-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .anexo-item a{color:var(--brand)}
+.item.faltante{background:#fff7ed;border-left:4px solid #f59e0b;padding-left:8px;border-radius:10px}
+.tag.faltante{background:#fde68a;color:#78350f}
+.item.pendente{background:#fef3c7;border-left:4px solid #d97706;padding-left:8px;border-radius:10px}
 .sheet-erro:empty{display:none}
 .mes-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .mes-nav strong{text-transform:capitalize}
@@ -145,6 +148,7 @@ th{color:var(--muted);font-weight:600}
   </section>
 
   <section id="t-registros" hidden>
+    <button class="btn prim" id="btnFaltante" type="button">+ Adicionar batida faltante</button>
     <div id="lista-batidas"></div>
   </section>
 
@@ -343,6 +347,9 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
     if (bd.length && !ordemValida(bd).ok) {
       p.alertas.push({ data: d, msg: 'Horário fora de ordem' });
     }
+    if (bd.some(b => b.pendenteMotivo)) {
+      p.alertas.push({ data: d, msg: 'Motivo de saída após 10 horas pendente' });
+    }
   });
   lancMes.forEach(l => {
     p.porJust[l.justificativaId] = (p.porJust[l.justificativaId] || 0) + 1;
@@ -375,6 +382,8 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
     const hora = t => (p[t] ? p[t].hora.slice(0, 5) : '');
     const nomes = [
       ...bd.filter(b => b.justificativaId).map(b => justs[b.justificativaId]),
+      ...bd.filter(b => b.origem === 'faltante').map(b => `Não batida: ${b.motivoFaltante}`),
+      ...bd.filter(b => b.motivoSaida).map(b => `Motivo: ${b.motivoSaida}`),
       ...lancMes.filter(l => l.data === d).map(l => justs[l.justificativaId])
     ].filter(Boolean);
     return {
@@ -563,6 +572,33 @@ const validarBatida = (dia, batida) => {
   }
   return ordemValida([...dia.filter(x => x.id !== batida.id), batida]);
 };
+
+/* Batida faltante (Etapa 11) */
+const validarFaltante = (dia, nova, hojeStr, agoraHM) => {
+  if (!nova.motivoFaltante || !nova.motivoFaltante.trim()) {
+    return { ok: false, msg: 'Informe o motivo da não batida.' };
+  }
+  if (nova.data > hojeStr || (nova.data === hojeStr && nova.hora > agoraHM)) {
+    return { ok: false, msg: 'A hora não pode estar no futuro.' };
+  }
+  return validarBatida(dia, nova);
+};
+
+/* Motivo para saída após 10 horas (Etapa 13) */
+const LIMITE_JORNADA_MIN = 600;
+const tempoTotalDia = (dia, saidaHora) => {
+  const ent = dia.find(b => b.tipo === 'entrada');
+  return ent ? minutos(saidaHora) - minutos(ent.hora) : null;
+};
+/* Exige motivo quando a saída passa de 600 minutos desde a entrada (inclusive o intervalo) */
+const exigeMotivoSaida = (dia, batida) => {
+  if (batida.tipo !== 'saida') return false;
+  const t = tempoTotalDia(dia.filter(x => x.id !== batida.id), batida.hora);
+  return t !== null && t > LIMITE_JORNADA_MIN;
+};
+/* Verdadeiro quando a saída exige motivo e ele não foi informado */
+const pendenteMotivoSaida = (dia, batida) =>
+  exigeMotivoSaida(dia, batida) && !(batida.motivoSaida || '').trim();
 /*REGRAS-FIM*/
 
 const PADROES = [
@@ -813,10 +849,17 @@ async function confirmarFotoBatida(blob) {
   if (!livres.some(s => s.id === ctx.tipo)) ctx.tipo = livres[0]?.id ?? ctx.tipo;
   const selTipo = h('select', {}, livres.map(s =>
     h('option', { value: s.id, text: s.nome, selected: s.id === ctx.tipo })));
-  selTipo.addEventListener('change', () => { ctx.tipo = selTipo.value; });
+  const motivoSaida = h('textarea', { rows: '2', placeholder: 'Ex.: fechamento de turno com a equipe' });
+  const blocoMotivo = h('div', { style: 'display:none' }, campo('Motivo de ficar após as 10 horas (obrigatório)', motivoSaida));
+  const atualizarMotivo = () => {
+    blocoMotivo.style.display = (ctx.tipo === 'saida' && exigeMotivoSaida(dia, { id: 'nova', tipo: 'saida', hora: ctx.hora })) ? 'block' : 'none';
+  };
+  selTipo.addEventListener('change', () => { ctx.tipo = selTipo.value; atualizarMotivo(); });
+  atualizarMotivo();
   const corpo = h('div', {},
     h('img', { class: 'previa', src: urlSheet(blob), alt: 'Foto da batida' }),
     campo('Esta batida é', selTipo),
+    blocoMotivo,
     h('p', { class: 'muted', text: `Hora registrada: ${hm(ctx.hora)}` }),
     h('p', { class: 'muted', text: textoTamanho(blob) }),
     h('p', { class: 'erro', id: 'avisoEspaco', text: '' }),
@@ -826,7 +869,7 @@ async function confirmarFotoBatida(blob) {
         const btn = ev.currentTarget;
         btn.disabled = true;
         try {
-          await gravarBatidaCamera(blob);
+          await gravarBatidaCamera(blob, motivoSaida.value.trim());
           fecharSheet();
           await renderInicio();
         } catch (err) {
@@ -840,17 +883,20 @@ async function confirmarFotoBatida(blob) {
   textoEspaco().then(t => { const el = document.getElementById('avisoEspaco'); if (el) el.textContent = t; });
 }
 
-async function gravarBatidaCamera(blob) {
+async function gravarBatidaCamera(blob, motivo = '') {
   const dia = await batidasDoDia(hoje());
   const nova = {
     id: gerarId(ctx.tipo), data: hoje(), hora: ctx.hora, tipo: ctx.tipo,
     origem: 'camera', foto: blob, justificativaId: null, observacao: '',
+    motivoSaida: ctx.tipo === 'saida' ? motivo : '',
     criadoEm: new Date().toISOString()
   };
+  nova.pendenteMotivo = pendenteMotivoSaida(dia, nova);
   const v = validarBatida(dia, nova);
   if (!v.ok) throw new Error(v.msg);
   await gravarBatida(nova);
-  await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(nova.hora)} (câmera)`);
+  const detalhe = nova.motivoSaida ? `: ${nova.motivoSaida}` : (nova.pendenteMotivo ? ' · motivo pendente' : '');
+  await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(nova.hora)} (câmera)${detalhe}`);
 }
 
 /* Registro manual */
@@ -871,11 +917,15 @@ async function abrirManual() {
     justs.map(j => h('option', { value: j.id, text: j.nome })));
   const lblFoto = h('div', { class: 'muted', text: 'Sem foto' });
   const obs = h('textarea', { rows: '2', placeholder: 'Opcional' });
+  const motivoM = h('textarea', { rows: '2', placeholder: 'Se passou de 10 horas de trabalho' });
+  const blocoM = h('div', { style: 'display:none' }, campo('Motivo de ficar após as 10 horas', motivoM));
+  selTipo.addEventListener('change', () => { blocoM.style.display = selTipo.value === 'saida' ? 'block' : 'none'; });
 
   const corpo = h('div', {},
     campo('Batida', selTipo),
     campo('Hora', inputHora),
     campo('Justificativa', selJust),
+    blocoM,
     h('div', { class: 'muted', style: 'margin-top:12px' }, 'Foto (opcional se houver justificativa)'),
     lblFoto,
     h('button', { class: 'btn sec', type: 'button', text: 'Anexar foto', onclick: () =>
@@ -898,6 +948,8 @@ async function abrirManual() {
           foto, justificativaId: justId, observacao: obs.value.trim(),
           criadoEm: new Date().toISOString()
         };
+        nova.motivoSaida = tipo === 'saida' ? motivoM.value.trim() : '';
+        nova.pendenteMotivo = pendenteMotivoSaida(diaAtual, nova);
         const v = ordemValida([...diaAtual, nova]);
         if (!v.ok) return erroSheet(v.msg);
         await gravarBatida(nova);
@@ -1048,17 +1100,22 @@ async function renderRegistros() {
 
 async function itemBatida(b, justs) {
   const blob = b.temFoto ? await fotoDaBatida(b.id) : null;
+  const faltante = b.origem === 'faltante';
   const thumb = blob
     ? h('img', { class: 'thumb', src: urlLista(blob), alt: 'Foto da batida' })
-    : h('div', { class: 'thumb', text: 'sem foto' });
+    : h('div', { class: 'thumb', text: faltante ? 'não batida' : 'sem foto' });
   const tags = [];
+  if (faltante) tags.push(h('span', { class: 'tag faltante', text: 'batida faltante' }));
+  if (b.pendenteMotivo) tags.push(h('span', { class: 'tag alerta', text: 'motivo pendente' }));
   if (b.origem === 'manual') tags.push(h('span', { class: 'tag', text: 'manual' }));
-  if (!blob) tags.push(h('span', { class: 'tag alerta', text: 'sem foto' }));
+  if (!blob && !faltante) tags.push(h('span', { class: 'tag alerta', text: 'sem foto' }));
   if (b.justificativaId) tags.push(h('span', { class: 'tag', text: justs[b.justificativaId] || 'justificativa' }));
-  return h('div', { class: 'item', onclick: () => abrirEdicao(b.id) },
+  return h('div', { class: faltante ? 'item faltante' : (b.pendenteMotivo ? 'item pendente' : 'item'), onclick: () => abrirEdicao(b.id) },
     thumb,
     h('div', { class: 'info' },
       h('div', { class: 'hora', text: `${hm(b.hora)}  ${nomeTipo(b.tipo)}` }),
+      faltante ? h('div', { class: 'linha2', text: `Motivo: ${b.motivoFaltante}` }) : null,
+      b.motivoSaida ? h('div', { class: 'linha2', text: `Motivo: ${b.motivoSaida}` }) : null,
       h('div', { class: 'linha2' }, tags)));
 }
 
@@ -1075,6 +1132,9 @@ async function abrirEdicao(id) {
     h('option', { value: '', text: 'Nenhuma', selected: !b.justificativaId }),
     justs.map(j => h('option', { value: j.id, text: j.nome, selected: j.id === b.justificativaId })));
   const obs = h('textarea', { rows: '2', text: b.observacao || '' });
+  const motivoEd = h('textarea', { rows: '2', text: b.motivoFaltante || '' });
+  const motivoSaidaEd = h('textarea', { rows: '2', text: b.motivoSaida || '' });
+  const blocoSaidaEd = h('div', { style: 'display:none' }, campo('Motivo de ficar após as 10 horas', motivoSaidaEd));
   const outrasDia = (await batidasDoDia(b.data)).filter(x => x.id !== b.id);
   const selTipo = h('select', {}, SEQ
     .filter(s => s.id === b.tipo || !outrasDia.some(x => x.tipo === s.id))
@@ -1104,14 +1164,20 @@ async function abrirEdicao(id) {
     const horaFull = hora.length === 5 ? `${hora}:00` : hora;
     if (b.data === hoje() && horaFull > agoraHora()) return erroSheet('A hora não pode estar no futuro.');
     const justId = selJust.value || null;
-    if (!foto && !justId) return erroSheet('Sem foto, a justificativa é obrigatória.');
+    if (b.origem !== 'faltante' && !foto && !justId) return erroSheet('Sem foto, a justificativa é obrigatória.');
 
     const nova = { ...b, tipo: selTipo.value, hora: horaFull, justificativaId: justId, observacao: obs.value.trim(), foto, atualizadoEm: new Date().toISOString() };
-    const v = validarBatida(await batidasDoDia(b.data), nova);
+    if (b.origem === 'faltante') nova.motivoFaltante = motivoEd.value.trim();
+    const dia = await batidasDoDia(b.data);
+    nova.motivoSaida = nova.tipo === 'saida' ? motivoSaidaEd.value.trim() : (b.motivoSaida || '');
+    nova.pendenteMotivo = pendenteMotivoSaida(dia, nova);
+    const v = b.origem === 'faltante' ? validarFaltante(dia, nova, hoje(), agoraHora()) : validarBatida(dia, nova);
     if (!v.ok) return erroSheet(v.msg);
 
     const mudancas = [];
     if (nova.tipo !== b.tipo) mudancas.push(`tipo ${nomeTipo(b.tipo)}→${nomeTipo(nova.tipo)}`);
+    if (b.origem === 'faltante' && nova.motivoFaltante !== (b.motivoFaltante || '')) mudancas.push('motivo alterado');
+    if (nova.tipo === 'saida' && nova.motivoSaida !== (b.motivoSaida || '')) mudancas.push('motivo de saída alterado');
     if (hm(b.hora) !== hm(horaFull)) mudancas.push(`hora ${hm(b.hora)}→${hm(horaFull)}`);
     if ((b.justificativaId || null) !== justId) mudancas.push(justId ? 'justificativa alterada' : 'justificativa removida');
     if (fotoMudou) mudancas.push(b.temFoto ? 'foto trocada' : 'foto anexada');
@@ -1119,6 +1185,13 @@ async function abrirEdicao(id) {
     if (!mudancas.length) { fecharSheet(); return; }
 
     await gravarBatida(nova);
+    if (b.tipo !== 'saida') {
+      const saidaDia = dia.find(x => x.tipo === 'saida');
+      if (saidaDia) {
+        const pend = pendenteMotivoSaida(dia.map(x => (x.id === b.id ? nova : x)), saidaDia);
+        if (pend !== !!saidaDia.pendenteMotivo) await salvar('batidas', { ...saidaDia, pendenteMotivo: pend });
+      }
+    }
     await auditar('editou', 'batida', b.id, mudancas.join('; '));
     fecharSheet();
     await renderRegistros();
@@ -1133,10 +1206,14 @@ async function abrirEdicao(id) {
     await renderRegistros();
   };
 
+  selTipo.addEventListener('change', () => { blocoSaidaEd.style.display = selTipo.value === 'saida' ? 'block' : 'none'; });
+  blocoSaidaEd.style.display = b.tipo === 'saida' ? 'block' : 'none';
   abrirSheet(`${nomeTipo(b.tipo)} · ${formatarData(b.data)}`, h('div', {},
     areaFoto,
     campo('Tipo', selTipo),
+    blocoSaidaEd,
     campo('Hora', inputHora),
+    ...(b.origem === 'faltante' ? [campo('Motivo da não batida', motivoEd)] : []),
     campo('Justificativa', selJust),
     campo('Observação', obs),
     h('div', { class: 'muted', style: 'margin-top:12px' }, 'Histórico de alterações'),
@@ -1838,6 +1915,47 @@ function mostrarCardMigracao() {
     barra, btn));
 }
 
+/* ---------- Batida faltante (Etapa 11) ---------- */
+async function abrirFaltante() {
+  const dataHoje = hoje();
+  const inputData = h('input', { type: 'date', value: dataHoje, max: dataHoje });
+  const selTipo = h('select', {});
+  const inputHora = h('input', { type: 'time', value: hm(agoraHora()) });
+  const motivo = h('textarea', { rows: '2', placeholder: 'Ex.: esqueci de bater o retorno do intervalo' });
+  const carregarTipos = async () => {
+    const livres = tiposLivres(await batidasDoDia(inputData.value || dataHoje));
+    selTipo.replaceChildren(...livres.map(s => h('option', { value: s.id, text: s.nome })));
+    erroSheet(livres.length ? '' : 'Este dia já tem todas as batidas registradas.');
+  };
+  inputData.addEventListener('change', carregarTipos);
+  abrirSheet('Adicionar batida faltante', h('div', {},
+    campo('Dia', inputData),
+    campo('Batida que faltou', selTipo),
+    campo('Hora da batida', inputHora),
+    campo('Motivo da não batida (obrigatório)', motivo),
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn prim', text: 'Salvar', onclick: async () => {
+        erroSheet('');
+        if (!selTipo.value) return erroSheet('Escolha a batida que faltou.');
+        if (!inputHora.value) return erroSheet('Informe a hora da batida.');
+        const horaFull = inputHora.value.length === 5 ? `${inputHora.value}:00` : inputHora.value;
+        const nova = {
+          id: gerarId(selTipo.value), data: inputData.value, hora: horaFull, tipo: selTipo.value,
+          origem: 'faltante', foto: null, justificativaId: null, observacao: '',
+          motivoFaltante: motivo.value.trim(), criadoEm: new Date().toISOString()
+        };
+        const v = validarFaltante(await batidasDoDia(nova.data), nova, hoje(), agoraHora());
+        if (!v.ok) return erroSheet(v.msg);
+        await gravarBatida(nova);
+        await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(horaFull)} (batida faltante): ${nova.motivoFaltante}`);
+        fecharSheet();
+        await renderRegistros();
+      } })
+    )
+  ));
+  await carregarTipos();
+}
+
 /* ---------- Navegação ---------- */
 const TELAS = {
   inicio: renderInicio,
@@ -1885,6 +2003,7 @@ document.getElementById('camera').addEventListener('change', async e => {
   document.getElementById('btnNovoLanc').addEventListener('click', abrirNovoLancamento);
   document.getElementById('camCapturar').addEventListener('click', capturarFoto);
   document.getElementById('camFlash').addEventListener('click', ciclarFlash);
+  document.getElementById('btnFaltante').addEventListener('click', abrirFaltante);
   document.querySelectorAll('#camNiveis button').forEach(b => b.addEventListener('click', async () => {
     camNivel = b.dataset.nivel;
     atualizarNiveis();
