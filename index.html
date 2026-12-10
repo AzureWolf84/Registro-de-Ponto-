@@ -74,6 +74,19 @@ label{display:block;font-size:13px;color:var(--muted);margin-top:12px}
 .item.faltante{background:#fff7ed;border-left:4px solid #f59e0b;padding-left:8px;border-radius:10px}
 .tag.faltante{background:#fde68a;color:#78350f}
 .item.pendente{background:#fef3c7;border-left:4px solid #d97706;padding-left:8px;border-radius:10px}
+.item.lancamento{background:#eff6ff;border-left:4px solid #2563eb;padding-left:8px;border-radius:10px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-sem{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
+.cal-cell{background:#fff;border:0;border-radius:10px;padding:6px 0;min-height:48px;cursor:pointer;font-family:inherit;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.cal-cell.vazio{background:transparent;box-shadow:none;cursor:default}
+.cal-cell.hoje{outline:2px solid var(--brand)}
+.cal-dia{font-weight:600;font-size:14px}
+.dots{display:flex;justify-content:center;gap:3px;margin-top:4px;min-height:8px}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.dot.completa{background:#16a34a}
+.dot.pendencia{background:#d97706}
+.dot.lancamento{background:#2563eb}
+.legenda{display:flex;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap;margin:8px 0}
 .sheet-erro:empty{display:none}
 .mes-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .mes-nav strong{text-transform:capitalize}
@@ -147,6 +160,10 @@ th{color:var(--muted);font-weight:600}
     <div id="painelConteudo"></div>
   </section>
 
+  <section id="t-calendario" hidden>
+    <div id="calendario-conteudo"></div>
+  </section>
+
   <section id="t-registros" hidden>
     <button class="btn prim" id="btnFaltante" type="button">+ Adicionar batida faltante</button>
     <div id="lista-batidas"></div>
@@ -174,6 +191,7 @@ th{color:var(--muted);font-weight:600}
   <button class="ativo" data-tela="inicio">Início</button>
   <button data-tela="painel">Painel</button>
   <button data-tela="registros">Registros</button>
+  <button data-tela="calendario">Calendário</button>
   <button data-tela="lancamentos">Lançamentos</button>
   <button data-tela="justificativas">Justificativas</button>
 </nav>
@@ -245,11 +263,13 @@ const vigenteEm = (cfg, data) => {
 
 /* Dobras: até 60 min de diferença = banco; acima de 60 min = hora extra (valor inteiro).
    Dia sem jornada prevista: todo o trabalho vira hora extra. */
+/* Banco negativo (Etapa 16): tolerância de 10 min só para atraso e saída antecipada */
+const TOLERANCIA_MIN = 10;
 const calcularDia = (batidas, cfg, data) => {
   const v = vigenteEm(cfg, data);
   const jornada = v.dias[diaDaSemana(data)];
   const p = Object.fromEntries(batidas.map(b => [b.tipo, b]));
-  const r = { data, prevista: !!jornada, completo: false, trabalhadoMin: 0, banco: 0, extra: 0, detalhes: [] };
+  const r = { data, prevista: !!jornada, completo: false, trabalhadoMin: 0, banco: 0, extra: 0, debito: 0, detalhes: [] };
   if (!['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'].every(t => p[t])) return r;
   r.completo = true;
   r.trabalhadoMin = (minutos(p.saida_intervalo.hora) - minutos(p.entrada.hora))
@@ -259,13 +279,22 @@ const calcularDia = (batidas, cfg, data) => {
     r.detalhes.push('dia sem jornada prevista: tudo é hora extra');
     return r;
   }
-  const antecipada = minutos(jornada[0]) - minutos(p.entrada.hora);
-  const tardia = minutos(p.saida.hora) - minutos(jornada[1]);
+  const ini = minutos(jornada[0]);
+  const fim = minutos(jornada[1]);
+  const antecipada = ini - minutos(p.entrada.hora);
+  const tardia = minutos(p.saida.hora) - fim;
   [['entrada antecipada', antecipada], ['saída tardia', tardia]].forEach(([nome, dif]) => {
     if (dif <= 0) return;
     if (dif <= 60) { r.banco += dif; r.detalhes.push(`${nome}: ${dif} min para banco`); }
     else { r.extra += dif; r.detalhes.push(`${nome}: ${dif} min são hora extra`); }
   });
+  /* Débitos (Etapa 16) */
+  const excedenteInt = (minutos(p.retorno_intervalo.hora) - minutos(p.saida_intervalo.hora)) - v.intervaloMin;
+  if (excedenteInt > 0) { r.debito += excedenteInt; r.detalhes.push(`intervalo excedido: ${excedenteInt} min descontados`); }
+  const atraso = minutos(p.entrada.hora) - ini;
+  if (atraso > TOLERANCIA_MIN) { r.debito += atraso - TOLERANCIA_MIN; r.detalhes.push(`atraso: ${atraso - TOLERANCIA_MIN} min descontados`); }
+  const saidaAntecipada = fim - minutos(p.saida.hora);
+  if (saidaAntecipada > TOLERANCIA_MIN) { r.debito += saidaAntecipada - TOLERANCIA_MIN; r.detalhes.push(`saída antecipada: ${saidaAntecipada - TOLERANCIA_MIN} min descontados`); }
   return r;
 };
 
@@ -273,7 +302,7 @@ const mesIndice = ym => { const [y, m] = ym.split('-').map(Number); return y * 1
 
 /* Saldo do banco: créditos mensais (lotes), consumidos por compensações em ordem FIFO.
    Lote expira quando passa do prazo em meses. Compensação sem saldo é reportada. */
-const calcularSaldoBanco = (creditos, compensacoes, prazoMeses, hojeYM) => {
+const calcularSaldoBanco = (creditos, compensacoes, prazoMeses, hojeYM, debitos = []) => {
   const agora = mesIndice(hojeYM);
   const lotes = creditos.filter(c => c.min > 0)
     .sort((a, b) => mesIndice(a.ym) - mesIndice(b.ym))
@@ -296,7 +325,7 @@ const calcularSaldoBanco = (creditos, compensacoes, prazoMeses, hojeYM) => {
   lotes.forEach(l => {
     if (l.restante > 0 && agora - mesIndice(l.ym) > prazoMeses) { expirados += l.restante; l.restante = 0; }
   });
-  const saldo = lotes.reduce((s, l) => s + l.restante, 0);
+  const saldo = lotes.reduce((s, l) => s + l.restante, 0) - debitos.reduce((s, d) => s + d.min, 0);
   return { saldo, expirados, naoAplicado };
 };
 
@@ -320,7 +349,7 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
   /* Alerta de "sem registro" só vale a partir do primeiro registro do app */
   const inicioUso = [...batidas.map(b => b.data), ...lancs.map(l => l.data)].sort()[0] || null;
   const p = {
-    trabalhadasMin: 0, bancoMes: 0, extraMes: 0,
+    trabalhadasMin: 0, bancoMes: 0, extraMes: 0, debitoMes: 0,
     diasPrevistos: 0, diasCompletos: 0, diasIncompletos: 0,
     atestados: 0, anexosAtestados: 0, declaracoes: 0, faltas: 0,
     porJust: {}, alertas: []
@@ -336,6 +365,7 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
     if (bd.length && !calc.completo) p.diasIncompletos++;
     p.bancoMes += calc.banco;
     p.extraMes += calc.extra;
+    p.debitoMes += calc.debito;
     const fimPassou = d < hojeStr || (!!jornada && agoraMin > minutos(jornada[1]));
     if (bd.length && !calc.completo && fimPassou) {
       const faltam = SEQ.filter(s => !bd.some(b => b.tipo === s.id)).map(s => s.nome).join(', ');
@@ -349,6 +379,12 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
     }
     if (bd.some(b => b.pendenteMotivo)) {
       p.alertas.push({ data: d, msg: 'Motivo de saída após 10 horas pendente' });
+    }
+    if (bd.some(b => b.pendenteMotivoEntrada)) {
+      p.alertas.push({ data: d, msg: 'Motivo de entrada antes das 07:50 pendente' });
+    }
+    if (bd.some(pendenteImagemFaltante)) {
+      p.alertas.push({ data: d, msg: 'Batida faltante sem imagem' });
     }
   });
   lancMes.forEach(l => {
@@ -382,8 +418,9 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
     const hora = t => (p[t] ? p[t].hora.slice(0, 5) : '');
     const nomes = [
       ...bd.filter(b => b.justificativaId).map(b => justs[b.justificativaId]),
-      ...bd.filter(b => b.origem === 'faltante').map(b => `Não batida: ${b.motivoFaltante}`),
+      ...bd.filter(b => b.origem === 'faltante').map(b => `Não batida: ${b.motivoFaltante}${b.temFoto ? '' : ' (sem imagem)'}`),
       ...bd.filter(b => b.motivoSaida).map(b => `Motivo: ${b.motivoSaida}`),
+      ...bd.filter(b => b.motivoEntrada).map(b => `Motivo entrada: ${b.motivoEntrada}`),
       ...lancMes.filter(l => l.data === d).map(l => justs[l.justificativaId])
     ].filter(Boolean);
     return {
@@ -393,6 +430,7 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
       trabalhado: calc.completo ? hhmm(calc.trabalhadoMin) : '',
       banco: calc.banco ? fmtMin(calc.banco) : '',
       extra: calc.extra ? fmtMin(calc.extra) : '',
+      debito: calc.debito ? fmtMin(-calc.debito) : '',
       justificativas: [...new Set(nomes)].join(', ')
     };
   });
@@ -403,8 +441,8 @@ const escCSV = v => {
   return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const gerarCSV = (linhas, lancMes, justs) => {
-  const out = [['Data', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas'].join(';')];
-  linhas.forEach(l => out.push([l.data, l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.justificativas].map(escCSV).join(';')));
+  const out = [['Data', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas', 'Débito'].join(';')];
+  linhas.forEach(l => out.push([l.data, l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.justificativas, l.debito].map(escCSV).join(';')));
   out.push('', 'LANÇAMENTOS', ['Data', 'Justificativa', 'Descrição', 'Anexos', 'Compensado'].join(';'));
   lancMes.forEach(l => out.push([
     l.data, justs[l.justificativaId] || '', l.descricao || '',
@@ -476,7 +514,6 @@ const horariosLembrete = (cfg, data) => {
   return [
     { tipo: 'entrada', min: ini },
     { tipo: 'saida_intervalo', min: almoco },
-    { tipo: 'retorno_intervalo', min: almoco + v.intervaloMin },
     { tipo: 'saida', min: minutos(j[1]) }
   ];
 };
@@ -599,6 +636,48 @@ const exigeMotivoSaida = (dia, batida) => {
 /* Verdadeiro quando a saída exige motivo e ele não foi informado */
 const pendenteMotivoSaida = (dia, batida) =>
   exigeMotivoSaida(dia, batida) && !(batida.motivoSaida || '').trim();
+
+/* Entrada antes das 07:50 (Etapa 14) */
+const HORA_REF_ENTRADA = '07:50:00';
+const entradaAntecipada = hora => hora < HORA_REF_ENTRADA;
+const exigeMotivoEntrada = batida => batida.tipo === 'entrada' && entradaAntecipada(batida.hora);
+const pendenteMotivoEntrada = batida => exigeMotivoEntrada(batida) && !(batida.motivoEntrada || '').trim();
+
+/* Alarme do retorno do intervalo (Etapa 12) */
+/* Toca quando chega o horário previsto do retorno, se a saída para o intervalo existe,
+   se o retorno ainda não foi batido, se não há lançamento no dia e se o alarme não tocou hoje. */
+const deveAlarmarRetorno = (dia, intervaloMin, agoraMin, jaTocou, temLancamento) => {
+  const saidaInt = dia.find(b => b.tipo === 'saida_intervalo');
+  if (!saidaInt) return false;
+  if (dia.some(b => b.tipo === 'retorno_intervalo')) return false;
+  if (temLancamento || jaTocou) return false;
+  return agoraMin >= minutos(saidaInt.hora) + intervaloMin;
+};
+
+/* Calendário e lançamentos em Registros (Etapa 15) */
+/* Marcas do dia: 'completa' (4 batidas sem pendência), 'pendencia' (pendência de motivo,
+   batida faltante sem imagem ou dia incompleto) e 'lancamento' (há lançamento no dia). */
+const marcasDoDia = (batidasDia, lancsDia) => {
+  const marcas = [];
+  const tipos = new Set(batidasDia.map(b => b.tipo));
+  const pendente = batidasDia.some(b => b.pendenteMotivo || b.pendenteMotivoEntrada || (b.origem === 'faltante' && !b.temFoto));
+  const completa = ['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'].every(t => tipos.has(t));
+  if (batidasDia.length && completa && !pendente) marcas.push('completa');
+  if (pendente || (batidasDia.length && !completa)) marcas.push('pendencia');
+  if (lancsDia.length) marcas.push('lancamento');
+  return marcas;
+};
+/* Grade do mês: células nulas antes do dia 1 e depois do último dia, para completar semanas */
+const gradeMes = ym => {
+  const [y, m] = ym.split('-').map(Number);
+  const celulas = Array(new Date(y, m - 1, 1).getDay()).fill(null);
+  diasDoMes(ym).forEach(d => celulas.push(d));
+  while (celulas.length % 7) celulas.push(null);
+  return celulas;
+};
+
+/* Imagem para batida faltante (Etapa 17) */
+const pendenteImagemFaltante = b => b.origem === 'faltante' && !b.temFoto;
 /*REGRAS-FIM*/
 
 const PADROES = [
@@ -788,7 +867,8 @@ async function estadoBanco(cfg) {
   const lanc = await listarStore('lancamentos');
   const compensacoes = lanc.filter(l => l.minutosCompensados > 0)
     .map(l => ({ data: l.data, min: l.minutosCompensados }));
-  const res = calcularSaldoBanco(creditos, compensacoes, cfg.prazoBancoMeses, hoje().slice(0, 7));
+  const debitos = dias.filter(r => r.debito > 0).map(r => ({ data: r.data, min: r.debito }));
+  const res = calcularSaldoBanco(creditos, compensacoes, cfg.prazoBancoMeses, hoje().slice(0, 7), debitos);
   return { dias, ...res };
 }
 
@@ -822,10 +902,11 @@ async function renderInicio() {
   const doMes = est.dias.filter(r => r.data.startsWith(mes));
   const bancoMes = doMes.reduce((s, r) => s + r.banco, 0);
   const extraMes = doMes.reduce((s, r) => s + r.extra, 0);
+  const debMes = doMes.reduce((s, r) => s + r.debito, 0);
   document.getElementById('bancoCard').replaceChildren(...[
     h('strong', { text: 'Banco de horas' }),
-    h('div', { class: 'hora', text: `Saldo disponível: ${fmtMin(est.saldo)}` }),
-    h('div', { class: 'linha2', text: `Créditos do mês: ${fmtMin(bancoMes)} · Horas extras do mês: ${fmtMin(extraMes)}` }),
+    h('div', { class: 'hora', text: `${est.saldo < 0 ? 'Saldo devedor' : 'Saldo disponível'}: ${fmtMin(est.saldo)}` }),
+    h('div', { class: 'linha2', text: `Créditos do mês: ${fmtMin(bancoMes)} · Débitos do mês: ${debMes ? '-' + hhmm(debMes) : '0h00'} · Horas extras do mês: ${fmtMin(extraMes)}` }),
     est.expirados ? h('div', { class: 'tag alerta', text: `Expirados pelo prazo: ${hhmm(est.expirados)}` }) : null,
     est.naoAplicado ? h('div', { class: 'tag alerta', text: `Compensação sem saldo: ${hhmm(est.naoAplicado)}` }) : null,
     h('button', { class: 'btn sec', text: 'Jornada e banco de horas', onclick: abrirConfiguracoes }),
@@ -851,8 +932,11 @@ async function confirmarFotoBatida(blob) {
     h('option', { value: s.id, text: s.nome, selected: s.id === ctx.tipo })));
   const motivoSaida = h('textarea', { rows: '2', placeholder: 'Ex.: fechamento de turno com a equipe' });
   const blocoMotivo = h('div', { style: 'display:none' }, campo('Motivo de ficar após as 10 horas (obrigatório)', motivoSaida));
+  const motivoEnt = h('textarea', { rows: '2', placeholder: 'Ex.: cheguei cedo para reunião' });
+  const blocoMotivoEnt = h('div', { style: 'display:none' }, campo('Motivo da entrada antes das 07:50 (obrigatório)', motivoEnt));
   const atualizarMotivo = () => {
     blocoMotivo.style.display = (ctx.tipo === 'saida' && exigeMotivoSaida(dia, { id: 'nova', tipo: 'saida', hora: ctx.hora })) ? 'block' : 'none';
+    blocoMotivoEnt.style.display = (ctx.tipo === 'entrada' && entradaAntecipada(ctx.hora)) ? 'block' : 'none';
   };
   selTipo.addEventListener('change', () => { ctx.tipo = selTipo.value; atualizarMotivo(); });
   atualizarMotivo();
@@ -860,6 +944,7 @@ async function confirmarFotoBatida(blob) {
     h('img', { class: 'previa', src: urlSheet(blob), alt: 'Foto da batida' }),
     campo('Esta batida é', selTipo),
     blocoMotivo,
+    blocoMotivoEnt,
     h('p', { class: 'muted', text: `Hora registrada: ${hm(ctx.hora)}` }),
     h('p', { class: 'muted', text: textoTamanho(blob) }),
     h('p', { class: 'erro', id: 'avisoEspaco', text: '' }),
@@ -869,7 +954,7 @@ async function confirmarFotoBatida(blob) {
         const btn = ev.currentTarget;
         btn.disabled = true;
         try {
-          await gravarBatidaCamera(blob, motivoSaida.value.trim());
+          await gravarBatidaCamera(blob, motivoSaida.value.trim(), motivoEnt.value.trim());
           fecharSheet();
           await renderInicio();
         } catch (err) {
@@ -883,19 +968,23 @@ async function confirmarFotoBatida(blob) {
   textoEspaco().then(t => { const el = document.getElementById('avisoEspaco'); if (el) el.textContent = t; });
 }
 
-async function gravarBatidaCamera(blob, motivo = '') {
+async function gravarBatidaCamera(blob, motivo = '', motivoEnt = '') {
   const dia = await batidasDoDia(hoje());
   const nova = {
     id: gerarId(ctx.tipo), data: hoje(), hora: ctx.hora, tipo: ctx.tipo,
     origem: 'camera', foto: blob, justificativaId: null, observacao: '',
     motivoSaida: ctx.tipo === 'saida' ? motivo : '',
+    motivoEntrada: ctx.tipo === 'entrada' ? motivoEnt : '',
     criadoEm: new Date().toISOString()
   };
   nova.pendenteMotivo = pendenteMotivoSaida(dia, nova);
+  nova.pendenteMotivoEntrada = pendenteMotivoEntrada(nova);
   const v = validarBatida(dia, nova);
   if (!v.ok) throw new Error(v.msg);
   await gravarBatida(nova);
-  const detalhe = nova.motivoSaida ? `: ${nova.motivoSaida}` : (nova.pendenteMotivo ? ' · motivo pendente' : '');
+  const motivoTxt = nova.motivoSaida || nova.motivoEntrada;
+  const pendente = nova.pendenteMotivo || nova.pendenteMotivoEntrada;
+  const detalhe = motivoTxt ? `: ${motivoTxt}` : (pendente ? ' · motivo pendente' : '');
   await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(nova.hora)} (câmera)${detalhe}`);
 }
 
@@ -920,12 +1009,22 @@ async function abrirManual() {
   const motivoM = h('textarea', { rows: '2', placeholder: 'Se passou de 10 horas de trabalho' });
   const blocoM = h('div', { style: 'display:none' }, campo('Motivo de ficar após as 10 horas', motivoM));
   selTipo.addEventListener('change', () => { blocoM.style.display = selTipo.value === 'saida' ? 'block' : 'none'; });
+  const motivoE = h('textarea', { rows: '2', placeholder: 'Ex.: cheguei cedo para reunião' });
+  const blocoE = h('div', { style: 'display:none' }, campo('Motivo da entrada antes das 07:50', motivoE));
+  const atualizarBlocoE = () => {
+    const hr = inputHora.value;
+    const hf = hr && hr.length === 5 ? `${hr}:00` : hr;
+    blocoE.style.display = (selTipo.value === 'entrada' && hf && entradaAntecipada(hf)) ? 'block' : 'none';
+  };
+  selTipo.addEventListener('change', atualizarBlocoE);
+  inputHora.addEventListener('change', atualizarBlocoE);
 
   const corpo = h('div', {},
     campo('Batida', selTipo),
     campo('Hora', inputHora),
     campo('Justificativa', selJust),
     blocoM,
+    blocoE,
     h('div', { class: 'muted', style: 'margin-top:12px' }, 'Foto (opcional se houver justificativa)'),
     lblFoto,
     h('button', { class: 'btn sec', type: 'button', text: 'Anexar foto', onclick: () =>
@@ -950,6 +1049,8 @@ async function abrirManual() {
         };
         nova.motivoSaida = tipo === 'saida' ? motivoM.value.trim() : '';
         nova.pendenteMotivo = pendenteMotivoSaida(diaAtual, nova);
+        nova.motivoEntrada = tipo === 'entrada' ? motivoE.value.trim() : '';
+        nova.pendenteMotivoEntrada = pendenteMotivoEntrada(nova);
         const v = ordemValida([...diaAtual, nova]);
         if (!v.ok) return erroSheet(v.msg);
         await gravarBatida(nova);
@@ -979,6 +1080,7 @@ async function abrirConfiguracoes() {
   const prazo = h('input', { type: 'number', min: '1', value: String(cfg.prazoBancoMeses) });
   const vig = h('input', { type: 'date', value: hoje() });
   const lembAtivo = h('input', { type: 'checkbox', ...(cfg.lembretes?.ativos ? { checked: true } : {}) });
+  const alarmeAtivo = h('input', { type: 'checkbox', ...(cfg.alarmeRetorno ? { checked: true } : {}) });
   const almocoH = h('input', { type: 'number', min: '1', step: '0.5', value: String(cfg.lembretes?.almocoAposHoras ?? 4) });
 
   const salvarCfg = async () => {
@@ -998,12 +1100,14 @@ async function abrirConfiguracoes() {
     if (vig.value < hoje() && !confirm('Vigência retroativa altera o cálculo dos dias a partir dessa data. Continuar?')) return;
     const nova = { vigenteDe: vig.value, intervaloMin: im, dias };
     const versoes = cfg.versoes.filter(v => v.vigenteDe !== nova.vigenteDe).concat(nova);
-    if (lembAtivo.checked && 'Notification' in window && Notification.permission === 'default') {
+    desbloquearAudio();
+    if ((lembAtivo.checked || alarmeAtivo.checked) && 'Notification' in window && Notification.permission === 'default') {
       try { await Notification.requestPermission(); } catch { /* navegador sem suporte: segue sem notificação */ }
     }
     await salvar('config', {
       ...cfg, versoes, prazoBancoMeses: pm,
-      lembretes: { ativos: lembAtivo.checked, almocoAposHoras: parseFloat(almocoH.value) || 4 }
+      lembretes: { ativos: lembAtivo.checked, almocoAposHoras: parseFloat(almocoH.value) || 4 },
+      alarmeRetorno: alarmeAtivo.checked
     });
     await auditar('editou', 'configuracao', 'principal', `jornada vigente a partir de ${vig.value}, intervalo ${im} min, prazo ${pm} meses`);
     fecharSheet();
@@ -1018,6 +1122,7 @@ async function abrirConfiguracoes() {
     campo('Prazo para compensar o banco (meses)', prazo),
     h('div', { class: 'muted', style: 'margin-top:12px', text: 'Lembretes de batida: avisam no horário previsto quando a batida não foi registrada. Funcionam com o app aberto ou instalado, conforme o navegador permitir.' }),
     h('label', { class: 'dow' }, lembAtivo, h('span', { text: 'Ativar lembretes' })),
+    h('label', { class: 'dow' }, alarmeAtivo, h('span', { text: 'Alarme do retorno do intervalo' })),
     campo('Horas de trabalho até o intervalo', almocoH),
     h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarCfg }))
   ));
@@ -1046,8 +1151,9 @@ async function renderPainel() {
       h('button', { class: 'btn sec auto', text: '›', onclick: () => { mesPainel = shiftMes(mesPainel, 1); renderPainel(); } })),
     h('div', { class: 'grid' },
       tile(hhmm(p.trabalhadasMin), 'Horas trabalhadas'),
-      tile(fmtMin(est.saldo), 'Saldo do banco (atual)'),
+      tile(fmtMin(est.saldo), est.saldo < 0 ? 'Saldo devedor (atual)' : 'Saldo do banco (atual)'),
       tile(fmtMin(p.bancoMes), 'Créditos do banco no mês'),
+      tile(p.debitoMes ? `-${hhmm(p.debitoMes)}` : '0h00', 'Débitos do banco no mês'),
       tile(hhmm(p.extraMes), 'Horas extras no mês'),
       tile(`${p.diasCompletos}/${p.diasPrevistos}`, 'Dias completos / previstos'),
       tile(String(p.diasIncompletos), 'Dias com batida incompleta'),
@@ -1075,25 +1181,31 @@ async function renderRegistros() {
   urlsLista = [];
   const lista = document.getElementById('lista-batidas');
   const todas = await todasBatidas();
+  const lancs = await listarStore('lancamentos');
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
   const cfg = await obterConfig();
   lista.replaceChildren();
-  if (!todas.length) {
-    lista.append(h('div', { class: 'card vazio', text: 'Nenhuma batida registrada ainda.' }));
+  if (!todas.length && !lancs.length) {
+    lista.append(h('div', { class: 'card vazio', text: 'Nenhum registro ainda.' }));
     return;
   }
   const grupos = {};
   todas.forEach(b => { (grupos[b.data] ??= []).push(b); });
-  for (const d of Object.keys(grupos).sort().reverse()) {
-    const r = calcularDia(grupos[d], cfg, d);
+  const lancPorDia = {};
+  lancs.forEach(l => { (lancPorDia[l.data] ??= []).push(l); });
+  const datas = [...new Set([...Object.keys(grupos), ...Object.keys(lancPorDia)])].sort().reverse();
+  for (const d of datas) {
+    const bd = grupos[d] || [];
+    const r = calcularDia(bd, cfg, d);
     const resumo = [];
     if (r.banco) resumo.push(`banco ${fmtMin(r.banco)}`);
     if (r.extra) resumo.push(`extra ${fmtMin(r.extra)}`);
+    if (r.debito) resumo.push(`débito -${hhmm(r.debito)}`);
     const card = h('div', { class: 'card dia' },
       h('h3', { text: formatarData(d) }),
       resumo.length ? h('div', { class: 'linha2', text: resumo.join(' · ') }) : null);
-    const ordenadas = [...grupos[d]].sort((a, b) => idxSeq(a.tipo) - idxSeq(b.tipo));
-    for (const b of ordenadas) card.append(await itemBatida(b, justs));
+    for (const l of (lancPorDia[d] || [])) card.append(cartaoLancamento(l, justs));
+    for (const b of [...bd].sort((a, c) => idxSeq(a.tipo) - idxSeq(c.tipo))) card.append(await itemBatida(b, justs));
     lista.append(card);
   }
 }
@@ -1106,16 +1218,19 @@ async function itemBatida(b, justs) {
     : h('div', { class: 'thumb', text: faltante ? 'não batida' : 'sem foto' });
   const tags = [];
   if (faltante) tags.push(h('span', { class: 'tag faltante', text: 'batida faltante' }));
-  if (b.pendenteMotivo) tags.push(h('span', { class: 'tag alerta', text: 'motivo pendente' }));
+  if (b.tipo === 'entrada' && entradaAntecipada(b.hora)) tags.push(h('span', { class: 'tag faltante', text: 'entrada antecipada' }));
+  if (b.pendenteMotivo || b.pendenteMotivoEntrada) tags.push(h('span', { class: 'tag alerta', text: 'motivo pendente' }));
   if (b.origem === 'manual') tags.push(h('span', { class: 'tag', text: 'manual' }));
   if (!blob && !faltante) tags.push(h('span', { class: 'tag alerta', text: 'sem foto' }));
+  if (faltante && !blob) tags.push(h('span', { class: 'tag alerta', text: 'sem imagem' }));
   if (b.justificativaId) tags.push(h('span', { class: 'tag', text: justs[b.justificativaId] || 'justificativa' }));
-  return h('div', { class: faltante ? 'item faltante' : (b.pendenteMotivo ? 'item pendente' : 'item'), onclick: () => abrirEdicao(b.id) },
+  return h('div', { class: faltante ? 'item faltante' : ((b.pendenteMotivo || b.pendenteMotivoEntrada) ? 'item pendente' : 'item'), onclick: () => abrirEdicao(b.id) },
     thumb,
     h('div', { class: 'info' },
       h('div', { class: 'hora', text: `${hm(b.hora)}  ${nomeTipo(b.tipo)}` }),
       faltante ? h('div', { class: 'linha2', text: `Motivo: ${b.motivoFaltante}` }) : null,
       b.motivoSaida ? h('div', { class: 'linha2', text: `Motivo: ${b.motivoSaida}` }) : null,
+      b.motivoEntrada ? h('div', { class: 'linha2', text: `Motivo: ${b.motivoEntrada}` }) : null,
       h('div', { class: 'linha2' }, tags)));
 }
 
@@ -1147,7 +1262,8 @@ async function abrirEdicao(id) {
          : h('div', { class: 'muted', text: 'Sem foto' }),
     h('div', { class: 'acoes' },
       h('button', { class: 'btn sec', type: 'button', text: 'Tirar foto', onclick: () => pedirFoto(aoEscolherFoto) }),
-      h('button', { class: 'btn sec', type: 'button', text: 'Escolher da galeria', onclick: () => pedirGaleria(aoEscolherFoto) }))
+      h('button', { class: 'btn sec', type: 'button', text: 'Escolher da galeria', onclick: () => pedirGaleria(aoEscolherFoto) }),
+      ...(b.origem === 'faltante' && foto ? [h('button', { class: 'btn perigo', type: 'button', text: 'Remover imagem', onclick: () => { foto = null; fotoMudou = true; desenharFoto(); } })] : []))
   );
   desenharFoto();
 
@@ -1171,6 +1287,8 @@ async function abrirEdicao(id) {
     const dia = await batidasDoDia(b.data);
     nova.motivoSaida = nova.tipo === 'saida' ? motivoSaidaEd.value.trim() : (b.motivoSaida || '');
     nova.pendenteMotivo = pendenteMotivoSaida(dia, nova);
+    nova.motivoEntrada = nova.tipo === 'entrada' ? motivoEntradaEd.value.trim() : (b.motivoEntrada || '');
+    nova.pendenteMotivoEntrada = pendenteMotivoEntrada(nova);
     const v = b.origem === 'faltante' ? validarFaltante(dia, nova, hoje(), agoraHora()) : validarBatida(dia, nova);
     if (!v.ok) return erroSheet(v.msg);
 
@@ -1178,9 +1296,10 @@ async function abrirEdicao(id) {
     if (nova.tipo !== b.tipo) mudancas.push(`tipo ${nomeTipo(b.tipo)}→${nomeTipo(nova.tipo)}`);
     if (b.origem === 'faltante' && nova.motivoFaltante !== (b.motivoFaltante || '')) mudancas.push('motivo alterado');
     if (nova.tipo === 'saida' && nova.motivoSaida !== (b.motivoSaida || '')) mudancas.push('motivo de saída alterado');
+    if (nova.tipo === 'entrada' && nova.motivoEntrada !== (b.motivoEntrada || '')) mudancas.push('motivo de entrada alterado');
     if (hm(b.hora) !== hm(horaFull)) mudancas.push(`hora ${hm(b.hora)}→${hm(horaFull)}`);
     if ((b.justificativaId || null) !== justId) mudancas.push(justId ? 'justificativa alterada' : 'justificativa removida');
-    if (fotoMudou) mudancas.push(b.temFoto ? 'foto trocada' : 'foto anexada');
+    if (fotoMudou) mudancas.push(!foto ? 'imagem removida' : (b.temFoto ? 'foto trocada' : 'foto anexada'));
     if (obs.value.trim() !== (b.observacao || '')) mudancas.push('observação alterada');
     if (!mudancas.length) { fecharSheet(); return; }
 
@@ -1208,11 +1327,22 @@ async function abrirEdicao(id) {
 
   selTipo.addEventListener('change', () => { blocoSaidaEd.style.display = selTipo.value === 'saida' ? 'block' : 'none'; });
   blocoSaidaEd.style.display = b.tipo === 'saida' ? 'block' : 'none';
+  const motivoEntradaEd = h('textarea', { rows: '2', text: b.motivoEntrada || '' });
+  const blocoEntradaEd = h('div', { style: 'display:none' }, campo('Motivo da entrada antes das 07:50', motivoEntradaEd));
+  const atualizarEntradaEd = () => {
+    const hr = inputHora.value;
+    const hf = hr && hr.length === 5 ? `${hr}:00` : hr;
+    blocoEntradaEd.style.display = (selTipo.value === 'entrada' && hf && entradaAntecipada(hf)) ? 'block' : 'none';
+  };
+  selTipo.addEventListener('change', atualizarEntradaEd);
+  inputHora.addEventListener('change', atualizarEntradaEd);
+  atualizarEntradaEd();
   abrirSheet(`${nomeTipo(b.tipo)} · ${formatarData(b.data)}`, h('div', {},
     areaFoto,
     campo('Tipo', selTipo),
     blocoSaidaEd,
     campo('Hora', inputHora),
+    blocoEntradaEd,
     ...(b.origem === 'faltante' ? [campo('Motivo da não batida', motivoEd)] : []),
     campo('Justificativa', selJust),
     campo('Observação', obs),
@@ -1508,9 +1638,9 @@ function construirRelatorio(rel) {
       tile(String(p.faltas), 'Faltas e ausências')),
     h('h3', { text: 'Batidas por dia' }),
     h('div', { class: 'tabela-wrap' }, h('table', {},
-      h('thead', {}, cab(['Data', 'Entrada', 'Saída int.', 'Retorno', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas'])),
+      h('thead', {}, cab(['Data', 'Entrada', 'Saída int.', 'Retorno', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas', 'Débito'])),
       h('tbody', {}, rel.linhas.length
-        ? rel.linhas.map(l => linha([formatarData(l.data), l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.justificativas]))
+        ? rel.linhas.map(l => linha([formatarData(l.data), l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.justificativas, l.debito]))
         : h('tr', {}, h('td', { text: 'Sem batidas no período.' }))))),
     rel.lancMes.length ? h('h3', { text: 'Lançamentos' }) : null,
     rel.lancMes.length ? h('div', { class: 'tabela-wrap' }, h('table', {},
@@ -1956,11 +2086,118 @@ async function abrirFaltante() {
   await carregarTipos();
 }
 
+/* ---------- Alarme do retorno do intervalo (Etapa 12) ---------- */
+let audioCtx = null;
+function desbloquearAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch { /* navegador sem áudio */ }
+}
+
+function tocarAlarme() {
+  if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+  if (!audioCtx) return;
+  for (let i = 0; i < 3; i++) {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.frequency.value = 880;
+    g.gain.value = 0.3;
+    o.connect(g);
+    g.connect(audioCtx.destination);
+    const t = audioCtx.currentTime + i * 0.6;
+    o.start(t);
+    o.stop(t + 0.4);
+  }
+}
+
+let verificandoAlarme = false;
+async function verificarAlarmeRetorno() {
+  if (verificandoAlarme) return;
+  verificandoAlarme = true;
+  try {
+    const cfg = await obterConfig();
+    if (!cfg?.alarmeRetorno) return;
+    const dia = hoje();
+    const batidas = await batidasDoDia(dia);
+    const temLancamento = (await listarStore('lancamentos')).some(l => l.data === dia);
+    const jaTocou = cfg.alarmeRetornoDia?.dia === dia && cfg.alarmeRetornoDia.tocou;
+    const intervaloMin = vigenteEm(cfg, dia).intervaloMin;
+    if (!deveAlarmarRetorno(batidas, intervaloMin, minutos(agoraHora()), jaTocou, temLancamento)) return;
+    await salvar('config', { ...cfg, alarmeRetornoDia: { dia, tocou: true } });
+    tocarAlarme();
+    mostrarErro('Hora de voltar do intervalo. Bata o retorno.');
+    await notificar('Retorno do intervalo', 'Hora de voltar ao trabalho. Bata o retorno do intervalo.');
+  } finally {
+    verificandoAlarme = false;
+  }
+}
+
+/* ---------- Calendário e lançamentos em Registros (Etapa 15) ---------- */
+function cartaoLancamento(l, justs) {
+  return h('div', { class: 'item lancamento', onclick: () => abrirLancamento(l.id) },
+    h('div', { class: 'thumb', text: 'lançamento' }),
+    h('div', { class: 'info' },
+      h('div', { class: 'hora', text: justs[l.justificativaId] || 'Lançamento' }),
+      l.descricao ? h('div', { class: 'linha2', text: l.descricao }) : null,
+      h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` })));
+}
+
+let mesCal = hoje().slice(0, 7);
+async function renderCalendario() {
+  const batidas = await todasBatidas();
+  const lancs = await listarStore('lancamentos');
+  const hojeStr = hoje();
+  const porDia = {};
+  batidas.forEach(b => { (porDia[b.data] ??= []).push(b); });
+  const lancDia = {};
+  lancs.forEach(l => { (lancDia[l.data] ??= []).push(l); });
+  const cel = gradeMes(mesCal).map(d => {
+    if (!d) return h('div', { class: 'cal-cell vazio' });
+    const marcas = d > hojeStr ? [] : marcasDoDia(porDia[d] || [], lancDia[d] || []);
+    return h('button', { class: 'cal-cell' + (d === hojeStr ? ' hoje' : ''), type: 'button', onclick: () => abrirDiaCalendario(d) },
+      h('div', { class: 'cal-dia', text: String(Number(d.slice(8))) }),
+      h('div', { class: 'dots' }, marcas.map(m => h('span', { class: 'dot ' + m }))));
+  });
+  document.getElementById('calendario-conteudo').replaceChildren(
+    h('div', { class: 'mes-nav' },
+      h('button', { class: 'btn sec auto', type: 'button', text: '‹', onclick: () => { mesCal = shiftMes(mesCal, -1); renderCalendario(); } }),
+      h('strong', { text: rotuloMes(mesCal) }),
+      h('button', { class: 'btn sec auto', type: 'button', text: '›', onclick: () => { mesCal = shiftMes(mesCal, 1); renderCalendario(); } })),
+    h('div', { class: 'legenda' },
+      h('span', {}, h('span', { class: 'dot completa' }), ' Completa'),
+      h('span', {}, h('span', { class: 'dot pendencia' }), ' Pendência'),
+      h('span', {}, h('span', { class: 'dot lancamento' }), ' Lançamento')),
+    h('div', { class: 'cal-grid' }, ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => h('div', { class: 'cal-sem', text: x }))),
+    h('div', { class: 'cal-grid' }, cel));
+}
+
+async function abrirDiaCalendario(d) {
+  const bd = (await batidasDoDia(d)).sort((a, b) => idxSeq(a.tipo) - idxSeq(b.tipo));
+  const lc = (await listarStore('lancamentos')).filter(l => l.data === d);
+  const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
+  const motivoDe = b => b.motivoSaida || b.motivoEntrada || b.motivoFaltante || '';
+  const corpo = h('div', {},
+    lc.length ? h('div', { class: 'muted', text: 'Lançamentos' }) : null,
+    lc.map(l => cartaoLancamento(l, justs)),
+    h('div', { class: 'muted', text: 'Batidas' }),
+    bd.length
+      ? bd.map(b => h('div', { class: 'item', onclick: () => abrirEdicao(b.id) },
+          h('div', { class: 'info' },
+            h('div', { class: 'hora', text: `${hm(b.hora)}  ${nomeTipo(b.tipo)}` }),
+            b.justificativaId ? h('div', { class: 'linha2', text: justs[b.justificativaId] || '' }) : null,
+            motivoDe(b) ? h('div', { class: 'linha2', text: `Motivo: ${motivoDe(b)}` }) : null,
+            (b.pendenteMotivo || b.pendenteMotivoEntrada) ? h('div', { class: 'linha2', text: 'Motivo pendente' }) : null)))
+      : h('div', { class: 'muted', text: 'Sem batidas neste dia.' }));
+  abrirSheet(formatarData(d), corpo);
+}
+
 /* ---------- Navegação ---------- */
 const TELAS = {
   inicio: renderInicio,
   painel: renderPainel,
   registros: renderRegistros,
+  calendario: renderCalendario,
   lancamentos: renderLancamentos,
   justificativas: renderJustificativas
 };
@@ -2038,6 +2275,10 @@ document.getElementById('camera').addEventListener('change', async e => {
   setInterval(() => { if (!document.getElementById('t-inicio').hidden) renderInicio(); }, 60000);
   verificarMigracao();
   setInterval(verificarLembretes, 60000);
+  setInterval(verificarAlarmeRetorno, 15000);
+  document.addEventListener('pointerdown', desbloquearAudio, { once: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarAlarmeRetorno(); });
+  verificarAlarmeRetorno();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarLembretes(); });
   verificarLembretes();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
