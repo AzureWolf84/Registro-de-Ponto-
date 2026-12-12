@@ -27,5 +27,19 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Bater ponto",
+      "short_name": "Bater ponto",
+      "description": "Abre o app com o botão Bater ponto",
+      "url": "./index.html?atalho=bater",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

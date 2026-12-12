@@ -74,6 +74,13 @@ label{display:block;font-size:13px;color:var(--muted);margin-top:12px}
 .item.faltante{background:#fff7ed;border-left:4px solid #f59e0b;padding-left:8px;border-radius:10px}
 .tag.faltante{background:#fde68a;color:#78350f}
 .item.pendente{background:#fef3c7;border-left:4px solid #d97706;padding-left:8px;border-radius:10px}
+.menu-btn{margin-left:auto;background:none;border:0;color:#fff;font-size:22px;cursor:pointer;padding:4px 8px;font-family:inherit}
+header h1{flex:1}
+.drawer{position:fixed;inset:0;background:rgba(15,20,30,.55);display:none;z-index:12}
+.drawer.aberto{display:flex}
+.drawer-box{background:#fff;width:70%;max-width:280px;height:100%;padding:20px;display:flex;flex-direction:column;gap:8px}
+.drawer-box button{text-align:left;padding:14px;border:0;background:var(--bg-neutral);border-radius:12px;font-size:16px;font-family:inherit;cursor:pointer;color:var(--ink)}
+.destaque{outline:3px solid #f59e0b;outline-offset:3px}
 .item.lancamento{background:#eff6ff;border-left:4px solid #2563eb;padding-left:8px;border-radius:10px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal-sem{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
@@ -137,7 +144,7 @@ th{color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
-<header><img class="logo" src="icon-192.png" alt=""><h1>Registro de ponto</h1></header>
+<header><img class="logo" src="icon-192.png" alt=""><h1>Registro de ponto</h1><button id="btnMenu" class="menu-btn" type="button" aria-label="Abrir menu">☰</button></header>
 
 <main>
   <section id="t-inicio">
@@ -165,6 +172,7 @@ th{color:var(--muted);font-weight:600}
   </section>
 
   <section id="t-registros" hidden>
+    <div class="mes-nav" id="mesRegNav"></div>
     <button class="btn prim" id="btnFaltante" type="button">+ Adicionar batida faltante</button>
     <div id="lista-batidas"></div>
   </section>
@@ -192,11 +200,14 @@ th{color:var(--muted);font-weight:600}
   <button data-tela="painel">Painel</button>
   <button data-tela="registros">Registros</button>
   <button data-tela="calendario">Calendário</button>
-  <button data-tela="lancamentos">Lançamentos</button>
-  <button data-tela="justificativas">Justificativas</button>
 </nav>
 
 <div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
+<div class="drawer" id="drawer"><div class="drawer-box">
+  <strong>Mais</strong>
+  <button type="button" data-tela="lancamentos">Lançamentos</button>
+  <button type="button" data-tela="justificativas">Justificativas</button>
+</div></div>
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="galeria" accept="image/*" hidden>
 
@@ -678,6 +689,9 @@ const gradeMes = ym => {
 
 /* Imagem para batida faltante (Etapa 17) */
 const pendenteImagemFaltante = b => b.origem === 'faltante' && !b.temFoto;
+
+/* Navegação e atalho (Etapa 18) */
+const registrosDoMes = (registros, ym) => registros.filter(r => r.data.startsWith(ym));
 /*REGRAS-FIM*/
 
 const PADROES = [
@@ -1176,17 +1190,22 @@ async function renderPainel() {
 }
 
 /* ---------- Registros ---------- */
+let mesRegistros = hoje().slice(0, 7);
 async function renderRegistros() {
   urlsLista.forEach(u => URL.revokeObjectURL(u));
   urlsLista = [];
   const lista = document.getElementById('lista-batidas');
-  const todas = await todasBatidas();
-  const lancs = await listarStore('lancamentos');
+  document.getElementById('mesRegNav').replaceChildren(
+    h('button', { class: 'btn sec auto', type: 'button', text: '‹', onclick: () => { mesRegistros = shiftMes(mesRegistros, -1); renderRegistros(); } }),
+    h('strong', { text: rotuloMes(mesRegistros) }),
+    h('button', { class: 'btn sec auto', type: 'button', text: '›', onclick: () => { mesRegistros = shiftMes(mesRegistros, 1); renderRegistros(); } }));
+  const todas = registrosDoMes(await todasBatidas(), mesRegistros);
+  const lancs = registrosDoMes(await listarStore('lancamentos'), mesRegistros);
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
   const cfg = await obterConfig();
   lista.replaceChildren();
   if (!todas.length && !lancs.length) {
-    lista.append(h('div', { class: 'card vazio', text: 'Nenhum registro ainda.' }));
+    lista.append(h('div', { class: 'card vazio', text: 'Nenhum registro neste mês.' }));
     return;
   }
   const grupos = {};
@@ -2201,14 +2220,16 @@ const TELAS = {
   lancamentos: renderLancamentos,
   justificativas: renderJustificativas
 };
-document.querySelectorAll('nav button').forEach(b => {
-  b.addEventListener('click', () => {
-    const tela = b.dataset.tela;
-    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('ativo', x === b));
-    Object.keys(TELAS).forEach(k => { document.getElementById('t-' + k).hidden = k !== tela; });
-    TELAS[tela]();
-  });
-});
+function mostrarTela(tela) {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('ativo', x.dataset.tela === tela));
+  Object.keys(TELAS).forEach(k => { document.getElementById('t-' + k).hidden = k !== tela; });
+  TELAS[tela]();
+}
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => mostrarTela(b.dataset.tela)));
+function abrirDrawer(aberto) { document.getElementById('drawer').classList.toggle('aberto', aberto); }
+document.getElementById('btnMenu').addEventListener('click', () => abrirDrawer(true));
+document.getElementById('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') abrirDrawer(false); });
+document.querySelectorAll('#drawer button').forEach(b => b.addEventListener('click', () => { abrirDrawer(false); mostrarTela(b.dataset.tela); }));
 
 /* ---------- Inicialização ---------- */
 document.getElementById('camera').addEventListener('change', async e => {
@@ -2274,6 +2295,13 @@ document.getElementById('camera').addEventListener('change', async e => {
   await renderInicio();
   setInterval(() => { if (!document.getElementById('t-inicio').hidden) renderInicio(); }, 60000);
   verificarMigracao();
+  if (new URLSearchParams(location.search).get('atalho') === 'bater') {
+    mostrarTela('inicio');
+    const btnB = document.getElementById('btnBater');
+    btnB.classList.add('destaque');
+    btnB.scrollIntoView({ block: 'center' });
+    history.replaceState(null, '', location.pathname);
+  }
   setInterval(verificarLembretes, 60000);
   setInterval(verificarAlarmeRetorno, 15000);
   document.addEventListener('pointerdown', desbloquearAudio, { once: true });
