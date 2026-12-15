@@ -1,27 +1,26 @@
-# Registro de Ponto · Terminal XXXIX
+# Terminal XXXIX — Registro de ponto (v2.0)
 
-Aplicativo pessoal de registro de ponto com foto, justificativas, banco de horas, relatórios e backup. Funciona offline como PWA. Todos os dados ficam no aparelho.
+Aplicativo pessoal de registro de ponto, em PWA offline, para uso no celular.
 
-## Publicar no GitHub Pages
+## Publicação no GitHub Pages
+1. Envie todos os arquivos desta pasta para a raiz do repositório (sem subpastas).
+2. Em Settings → Pages, escolha a branch principal e a pasta `/ (root)`.
+3. Abra o endereço publicado no celular e instale o app pelo menu do navegador.
 
-1. Crie um repositório público no GitHub (ex.: `ponto`).
-2. Envie todo o conteúdo da pasta `ponto/` para a raiz do repositório (todos os arquivos ficam na raiz, sem pastas).
-3. Em **Settings > Pages**, escolha a branch `main` e a pasta `/ (root)`.
-4. Acesse o endereço gerado (`https://SEU-USUARIO.github.io/ponto/`).
+## Recursos da versão 2.0
+- Batidas com foto, horário manual com justificativa e câmera ao vivo (com flash e níveis de qualidade).
+- Jornada e intervalo com data de vigência, dobras, banco de horas com prazo e saldo negativo.
+- Motivos obrigatórios para saída após 10 horas e entrada antes das 07:50.
+- Painel mensal com alertas e dois gráficos (horas por dia e saldo acumulado).
+- Calendário mensal, lançamentos, justificativas e batidas faltantes com comprovação.
+- Relatórios em tela, PDF (impressão), CSV e Excel (.xlsx, uma aba por mês com totais).
+- Backup completo com fotos e verificação de integridade (SHA-256).
+- Modo escuro acompanhando o modo do celular; atalho "Bater ponto" ao segurar o ícone (Android).
 
-O GitHub Pages usa HTTPS, exigido pelo service worker.
+## Privacidade
+Os dados e as fotos ficam somente neste aparelho. Nenhuma informação é enviada a servidores.
+Faça backup regularmente pela tela de Relatórios e backup.
 
-## Instalar no celular
-
-- **Android (Chrome):** menu > "Instalar app" ou "Adicionar à tela inicial".
-- **iPhone (Safari):** botão Compartilhar > "Adicionar à Tela de Início". Lembretes de notificação exigem iOS 16.4 ou superior e o app aberto pela tela inicial.
-
-Abra o app pelo menos uma vez com internet. Depois disso ele funciona sem conexão.
-
-## Backup
-
-Faça backup pelo menu **Relatórios e backup** no Início, pelo menos a cada 30 dias. O arquivo `.json` contém tudo: batidas, fotos, lançamentos, anexos, justificativas e configurações. Guarde-o em local seguro. Limpar os dados do navegador apaga os registros.
-
-## Atualizações
-
-A versão mais recente é carregada sempre que houver internet. Ao publicar uma nova versão, aumente o número em `CACHE` dentro de `sw.js` (ex.: `ponto-v7`) para forçar a atualização.
+## Limitações conhecidas
+- Notificações e alarmes dependem do navegador e não tocam com o app totalmente fechado.
+- No iPhone não há controle de flash nem vibração pelo navegador, e o atalho do ícone não é suportado.

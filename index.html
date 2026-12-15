@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ponto · Terminal XXXIX</title>
-<meta name="theme-color" content="#1f5eff">
+<meta name="theme-color" content="#1d4ed8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ponto">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -12,49 +12,55 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-:root{--bg:#f4f6f9;--card:#fff;--ink:#1d2433;--muted:#6b7385;--brand:#1f5eff;--ok:#16a34a;--warn:#b45309;--danger:#dc2626;--line:#e3e7ef;--radius:16px}
+:root{--bg:#eef2f7;--card:#fff;--ink:#0f172a;--muted:#64748b;--brand:#1d4ed8;--ok:#15803d;--warn:#b45309;--danger:#b91c1c;--line:#e2e8f0;--soft:#f1f5f9;--radius:14px}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(rgba(244,246,249,.90),rgba(244,246,249,.90)),url('fundo.webp') center top/cover no-repeat fixed,var(--bg);min-height:100vh}
-header{background:var(--brand);color:#fff;padding:12px 20px;padding-top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:10px}
-.logo{width:34px;height:34px;border-radius:9px;flex-shrink:0}
-header h1{margin:0;font-size:18px;font-weight:600}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(rgba(238,242,247,.66),rgba(238,242,247,.66)),url('fundo.webp') center top/cover no-repeat fixed,var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased}
+header{background:var(--brand);color:#fff;padding:12px 20px;padding-top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:12px;box-shadow:0 2px 10px rgba(29,78,216,.25)}
+.logo{width:36px;height:36px;border-radius:10px;flex-shrink:0;background:#fff}
+header h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.2px}
+.marca{display:flex;flex-direction:column;min-width:0}
+.versao{font-size:12px;opacity:.85}
 main{max-width:520px;margin:0 auto;padding:16px;padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
-nav button{flex:1;border:0;background:none;padding:12px 2px;font-size:12px;color:var(--muted);cursor:pointer}
-nav button.ativo{color:var(--brand);font-weight:700}
-.card{background:var(--card);border-radius:var(--radius);padding:18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+nav{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.97);box-shadow:0 -1px 0 var(--line),0 -8px 24px -12px rgba(15,23,42,.18);display:flex;padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav button{flex:1;border:0;background:none;padding:10px 2px 9px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;font-family:inherit;color:var(--muted);cursor:pointer}
+nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+nav button.ativo{color:var(--brand);font-weight:700;box-shadow:inset 0 2px 0 var(--brand)}
+.card{background:rgba(255,255,255,.97);border:1px solid rgba(226,232,240,.9);border-radius:18px;padding:18px;margin-bottom:12px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 10px 26px -14px rgba(15,23,42,.22)}
 .card.clicavel{cursor:pointer}
 .relogio{font-size:44px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
-.data{text-align:center;color:var(--muted);margin-top:4px;text-transform:capitalize}
+.data{text-align:center;color:var(--muted);margin-top:4px}
 .proxima{text-align:center;margin:18px 0 10px;font-size:14px;color:var(--muted)}
 .proxima strong{display:block;font-size:20px;color:var(--ink);margin-top:4px}
-.btn{display:block;width:100%;padding:16px;border:0;border-radius:var(--radius);font-size:16px;font-weight:600;cursor:pointer;margin-top:10px;font-family:inherit}
-.btn.prim{background:var(--brand);color:#fff}
-.btn.sec{background:#eef1f7;color:var(--ink)}
+.btn{display:block;width:100%;padding:15px 18px;border:0;border-radius:14px;font-size:16px;font-weight:600;letter-spacing:.1px;cursor:pointer;margin-top:10px;font-family:inherit;transition:transform .08s ease,box-shadow .15s ease,background .15s ease}
+.btn:active{transform:scale(.985)}
+.btn:focus-visible,nav button:focus-visible,input:focus-visible{outline:3px solid rgba(29,78,216,.35);outline-offset:2px}
+.btn.prim{background:var(--brand);color:#fff;box-shadow:0 8px 18px -10px rgba(29,78,216,.8)}
+.btn.sec{background:#eaf1ff;color:#1e40af;border:1px solid #d6e3ff;box-shadow:none}
+.btn.sec:hover{background:#dde9ff}
 .btn.perigo{background:#fde8e8;color:var(--danger)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.auto{width:auto;display:inline-block;padding:12px 16px;margin-top:0}
-#btnBater{padding:22px;font-size:20px;font-weight:700;margin-top:0}
+#btnBater{padding:22px;font-size:20px;font-weight:700;letter-spacing:.2px;margin-top:0;border-radius:16px;box-shadow:0 14px 26px -14px rgba(29,78,216,.9)}
 .progresso{display:flex;gap:8px;margin-top:16px}
-.passo{flex:1;text-align:center;padding:10px 4px;border-radius:12px;background:#eef1f7;font-size:12px;color:var(--muted)}
+.passo{flex:1;text-align:center;padding:10px 4px;border-radius:12px;background:var(--soft);font-size:12px;color:var(--muted)}
 .passo.feito{background:#e7f8ee;color:var(--ok);font-weight:600}
 .passo small{display:block;font-size:15px;font-weight:700;margin-top:2px;color:inherit}
 .previsto{text-align:center;color:var(--muted);font-size:14px;margin-top:12px}
 .erro{color:var(--warn);font-size:14px;margin-top:12px;text-align:center}
 .muted{color:var(--muted);font-size:14px}
-.dia h3{margin:0 0 4px;font-size:15px;text-transform:capitalize}
+.dia h3{margin:0 0 4px;font-size:15px}
 .item{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
 .item:first-of-type{border-top:0}
-.thumb{width:56px;height:56px;border-radius:10px;background:#dde2ec;object-fit:cover;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center}
+.thumb{width:56px;height:56px;border-radius:10px;background:var(--line);object-fit:cover;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center}
 .info{flex:1;min-width:0}
 .hora{font-weight:700;font-variant-numeric:tabular-nums}
 .linha2{font-size:13px;color:var(--muted);margin-top:2px}
-.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:8px;background:#eef1f7;color:var(--muted);margin:2px 4px 0 0}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:8px;background:var(--soft);color:var(--muted);margin:2px 4px 0 0}
 .tag.alerta{background:#fff4e5;color:var(--warn)}
 .vazio{text-align:center;color:var(--muted);padding:30px 10px}
 .linha{display:flex;gap:8px;align-items:center}
 .linha input{flex:1}
-input,select,textarea{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);margin-top:6px;font-family:inherit}
+input,select,textarea{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);margin-top:6px;font-family:inherit}
 input[type=checkbox]{width:auto;margin:0}
 label{display:block;font-size:13px;color:var(--muted);margin-top:12px}
 .dow{display:flex;align-items:center;gap:8px;margin-top:8px}
@@ -62,9 +68,9 @@ label{display:block;font-size:13px;color:var(--muted);margin-top:12px}
 .dow input[type=time]{flex:1;padding:8px;margin-top:0}
 .sheet{position:fixed;inset:0;background:rgba(15,20,30,.55);display:none;align-items:flex-end;justify-content:center;z-index:10}
 .sheet.aberto{display:flex}
-.box{background:#fff;border-radius:var(--radius) var(--radius) 0 0;padding:20px;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+.box{background:var(--card);border-radius:var(--radius) var(--radius) 0 0;padding:20px;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 .box > strong{font-size:17px;display:block;margin-bottom:8px}
-.previa{width:100%;border-radius:12px;display:block;background:#dde2ec;max-height:45vh;object-fit:contain;margin-top:8px}
+.previa{width:100%;border-radius:12px;display:block;background:var(--line);max-height:45vh;object-fit:contain;margin-top:8px}
 .acoes{display:flex;gap:10px;margin-top:14px}
 .acoes .btn{margin-top:0}
 .hist{font-size:13px;color:var(--muted);margin-top:12px;max-height:150px;overflow:auto}
@@ -78,13 +84,13 @@ label{display:block;font-size:13px;color:var(--muted);margin-top:12px}
 header h1{flex:1}
 .drawer{position:fixed;inset:0;background:rgba(15,20,30,.55);display:none;z-index:12}
 .drawer.aberto{display:flex}
-.drawer-box{background:#fff;width:70%;max-width:280px;height:100%;padding:20px;display:flex;flex-direction:column;gap:8px}
+.drawer-box{background:var(--card);width:70%;max-width:280px;height:100%;padding:20px;display:flex;flex-direction:column;gap:8px}
 .drawer-box button{text-align:left;padding:14px;border:0;background:var(--bg-neutral);border-radius:12px;font-size:16px;font-family:inherit;cursor:pointer;color:var(--ink)}
 .destaque{outline:3px solid #f59e0b;outline-offset:3px}
 .item.lancamento{background:#eff6ff;border-left:4px solid #2563eb;padding-left:8px;border-radius:10px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal-sem{text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
-.cal-cell{background:#fff;border:0;border-radius:10px;padding:6px 0;min-height:48px;cursor:pointer;font-family:inherit;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.cal-cell{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 0;min-height:48px;cursor:pointer;font-family:inherit;color:var(--ink)}
 .cal-cell.vazio{background:transparent;box-shadow:none;cursor:default}
 .cal-cell.hoje{outline:2px solid var(--brand)}
 .cal-dia{font-weight:600;font-size:14px}
@@ -96,11 +102,11 @@ header h1{flex:1}
 .legenda{display:flex;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap;margin:8px 0}
 .sheet-erro:empty{display:none}
 .mes-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.mes-nav strong{text-transform:capitalize}
+.mes-nav strong{font-size:16px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.tile{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
-.tile .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
-.tile .l{font-size:12px;color:var(--muted);margin-top:2px}
+.tile{background:rgba(255,255,255,.97);border:1px solid rgba(226,232,240,.9);border-radius:14px;padding:14px 14px 12px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.tile .v{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.tile .l{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.3}
 .alerta-item{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
 .alerta-item:first-of-type{border-top:0}
 #cam{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
@@ -141,10 +147,70 @@ th{color:var(--muted);font-weight:600}
   .tile{box-shadow:none;border:1px solid #ccc}
   @page{margin:12mm}
 }
+.grafico{margin-top:8px}
+.grafico svg{width:100%;height:auto;display:block}
+.grafico text{font-size:10px;fill:var(--muted)}
+.grafico .barra{fill:var(--brand)}
+.grafico .meta{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3}
+.grafico .eixo{stroke:var(--line);stroke-width:1}
+.grafico .zero{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.grafico .linha{fill:none;stroke:var(--brand);stroke-width:2}
+.grafico .ponto{fill:var(--brand)}
+.grafico-legenda{font-size:12px;color:var(--muted);margin-top:6px}
+/* Interruptores e alarmes (Etapa 23) */
+.switch-linha{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid var(--line);margin-top:0;font-size:15px;color:var(--ink);cursor:pointer}
+.switch-linha:first-of-type{border-top:0}
+.switch-linha .muted{font-size:13px;margin-top:3px;line-height:1.35}
+.switch{position:relative;display:inline-block;width:48px;height:28px;flex-shrink:0}
+.switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer;z-index:1}
+.trilho{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;transition:background .2s}
+.trilho::after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.switch input:checked + .trilho{background:var(--brand)}
+.switch input:checked + .trilho::after{transform:translateX(20px)}
+/* Modo escuro: segue o modo do celular (Etapa 19) */
+@media (prefers-color-scheme: dark){
+  :root{--bg:#0b1220;--card:#141c2e;--ink:#e6eaf2;--muted:#94a3b8;--line:#263349;--soft:#1b2538}
+  body{background:linear-gradient(rgba(11,18,32,.80),rgba(11,18,32,.80)),url('fundo.webp') center top/cover no-repeat fixed,var(--bg)}
+  .box,.drawer-box{background:var(--card)}
+  .card,.tile{background:rgba(20,28,46,.96);border-color:#263349}
+  .btn.sec{background:#1c2a44;color:#c7dbff;border-color:#2c3f63}
+  nav{background:rgba(20,28,46,.97)}
+  .tag.alerta{background:#3b2a12;color:#fbbf24}
+  .tag.faltante{background:#5c4413;color:#fde68a}
+  .item.faltante{background:#3b2a12}
+  .item.pendente{background:#3b2a12}
+  .item.lancamento{background:#172a4a}
+  .passo.feito{background:#12301f;color:#4ade80}
+  .btn.perigo{background:#3a1717;color:#fca5a5}
+}
+/* Tela de abertura (Etapa 21): fundo 4, "Pulso de registro" */
+.splash{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,#2347a8 0%,#0f1a33 75%);color:#fff;transition:opacity .45s ease;cursor:pointer}
+.splash.saindo{opacity:0;pointer-events:none}
+.splash.oculto{display:none}
+.splash-centro{text-align:center;padding:24px}
+.splash-cartao{position:relative;width:128px;height:128px;margin:0 auto 22px;display:flex;align-items:center;justify-content:center}
+.splash-logo{position:relative;z-index:1;width:96px;height:96px;border-radius:22px;background:#fff;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.splash-anel{position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;border:2px solid rgba(255,255,255,.55);border-radius:50%;opacity:0;animation:pulso 2.4s ease-out infinite}
+.splash-anel.a2{animation-delay:.8s}
+.splash-anel.a3{animation-delay:1.6s}
+@keyframes pulso{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.2);opacity:0}}
+.splash-nome{font-size:24px;font-weight:600;margin:0;letter-spacing:.3px}
+.splash-versao{margin-top:6px;font-size:14px;opacity:.85}
+@media (prefers-reduced-motion: reduce){.splash-anel{animation:none;display:none}}
 </style>
 </head>
 <body>
-<header><img class="logo" src="icon-192.png" alt=""><h1>Registro de ponto</h1><button id="btnMenu" class="menu-btn" type="button" aria-label="Abrir menu">☰</button></header>
+<div id="splash" class="splash" role="status" aria-label="Abrindo Terminal XXXIX">
+  <div class="splash-centro">
+    <div class="splash-cartao">
+      <div class="splash-anel"></div><div class="splash-anel a2"></div><div class="splash-anel a3"></div>
+      <img class="splash-logo" src="icon-192.png" alt="">
+    </div>
+    <h1 class="splash-nome">Terminal XXXIX</h1>
+    <div class="splash-versao" id="splashVersao"></div>
+  </div>
+</div>
+<header><img class="logo" src="icon-192.png" alt=""><div class="marca"><h1>Terminal XXXIX</h1><span class="versao" id="versaoCab"></span></div><button id="btnMenu" class="menu-btn" type="button" aria-label="Abrir menu">☰</button></header>
 
 <main>
   <section id="t-inicio">
@@ -196,10 +262,10 @@ th{color:var(--muted);font-weight:600}
 </main>
 
 <nav>
-  <button class="ativo" data-tela="inicio">Início</button>
-  <button data-tela="painel">Painel</button>
-  <button data-tela="registros">Registros</button>
-  <button data-tela="calendario">Calendário</button>
+  <button class="ativo" data-tela="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>Início</span></button>
+  <button class="" data-tela="painel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><rect x="5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="16" y="9" width="3" height="9" rx="1"/></svg><span>Painel</span></button>
+  <button class="" data-tela="registros"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Registros</span></button>
+  <button class="" data-tela="calendario"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Calendário</span></button>
 </nav>
 
 <div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
@@ -442,7 +508,13 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
       banco: calc.banco ? fmtMin(calc.banco) : '',
       extra: calc.extra ? fmtMin(calc.extra) : '',
       debito: calc.debito ? fmtMin(-calc.debito) : '',
-      justificativas: [...new Set(nomes)].join(', ')
+      justificativas: [...new Set(nomes)].join(', '),
+      minEntrada: p.entrada ? minutos(p.entrada.hora) : null,
+      minSaidaInt: p.saida_intervalo ? minutos(p.saida_intervalo.hora) : null,
+      minRetorno: p.retorno_intervalo ? minutos(p.retorno_intervalo.hora) : null,
+      minSaida: p.saida ? minutos(p.saida.hora) : null,
+      trabalhadoMin: calc.completo ? calc.trabalhadoMin : null,
+      bancoMin: calc.banco, extraMin: calc.extra, debitoMin: calc.debito
     };
   });
 };
@@ -692,6 +764,195 @@ const pendenteImagemFaltante = b => b.origem === 'faltante' && !b.temFoto;
 
 /* Navegação e atalho (Etapa 18) */
 const registrosDoMes = (registros, ym) => registros.filter(r => r.data.startsWith(ym));
+
+/* Gráficos do Painel (Etapa 19) */
+const dadosGraficoMes = (ym, cfg, batidas, hojeStr) => {
+  const porDia = {};
+  batidas.forEach(b => { if (b.data.startsWith(ym)) (porDia[b.data] ??= []).push(b); });
+  const dias = [], saldo = [];
+  let acumulado = 0;
+  diasDoMes(ym).forEach(d => {
+    const v = vigenteEm(cfg, d);
+    const jornada = v.dias[diaDaSemana(d)];
+    const previstoMin = jornada ? (minutos(jornada[1]) - minutos(jornada[0]) - v.intervaloMin) : 0;
+    const passado = d <= hojeStr;
+    const calc = passado ? calcularDia(porDia[d] || [], cfg, d) : null;
+    const trabalhadoMin = calc && calc.completo ? calc.trabalhadoMin : 0;
+    if (passado && calc && calc.completo) acumulado += trabalhadoMin - previstoMin;
+    dias.push({ dia: Number(d.slice(8, 10)), previstoMin, trabalhadoMin, passado });
+    if (passado) saldo.push({ dia: Number(d.slice(8, 10)), acumuladoMin: acumulado });
+  });
+  return { dias, saldo };
+};
+const marcacoesEixo = n => { const out = []; for (let i = 1; i <= n; i++) if (i === 1 || i % 5 === 0) out.push(i); return out; };
+const markupBarras = dados => {
+  const W = 340, H = 190, x0 = 34, x1 = 332, y0 = 12, y1 = 158;
+  const n = dados.dias.length, slot = (x1 - x0) / n;
+  const maxMin = Math.max(0, ...dados.dias.map(d => Math.max(d.trabalhadoMin, d.previstoMin)));
+  const passo = maxMin <= 240 ? 60 : maxMin <= 480 ? 120 : 240;
+  const topo = Math.max(passo, Math.ceil(maxMin / passo) * passo);
+  const y = v => Math.round((y1 - (v / topo) * (y1 - y0)) * 10) / 10;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas trabalhadas por dia comparadas à jornada prevista">`;
+  for (let v = 0; v <= topo; v += passo) {
+    s += `<line class="eixo" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/>`;
+    s += `<text x="${x0 - 4}" y="${y(v) + 3}" text-anchor="end">${v / 60}h</text>`;
+  }
+  dados.dias.forEach((d, i) => {
+    const xa = x0 + i * slot, bw = Math.max(2, slot * 0.6), bx = xa + (slot - bw) / 2;
+    if (d.passado && d.trabalhadoMin > 0)
+      s += `<rect class="barra" x="${bx.toFixed(1)}" y="${y(d.trabalhadoMin)}" width="${bw.toFixed(1)}" height="${(y1 - y(d.trabalhadoMin)).toFixed(1)}" rx="2"/>`;
+    if (d.previstoMin > 0)
+      s += `<line class="meta" x1="${xa.toFixed(1)}" x2="${(xa + slot).toFixed(1)}" y1="${y(d.previstoMin)}" y2="${y(d.previstoMin)}"/>`;
+  });
+  marcacoesEixo(n).forEach(dia => {
+    s += `<text x="${(x0 + (dia - 0.5) * slot).toFixed(1)}" y="${H - 6}" text-anchor="middle">${dia}</text>`;
+  });
+  return s + '</svg>';
+};
+const markupSaldo = dados => {
+  const W = 340, H = 190, x0 = 44, x1 = 332, y0 = 12, y1 = 158;
+  const n = dados.dias.length, slot = (x1 - x0) / n;
+  const vals = dados.saldo.map(p => p.acumuladoMin);
+  const hi0 = Math.ceil(Math.max(0, ...vals) / 60) * 60;
+  const lo0 = Math.floor(Math.min(0, ...vals) / 60) * 60;
+  const hi = hi0 === lo0 ? hi0 + 60 : hi0, lo = lo0;
+  const y = v => Math.round((y1 - ((v - lo) / (hi - lo)) * (y1 - y0)) * 10) / 10;
+  const cx = i => Math.round((x0 + (i + 0.5) * slot) * 10) / 10;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Saldo acumulado de horas no mês">`;
+  [...new Set([hi, 0, lo])].forEach(v => {
+    s += `<line class="${v === 0 ? 'zero' : 'eixo'}" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/>`;
+    s += `<text x="${x0 - 4}" y="${y(v) + 3}" text-anchor="end">${fmtMin(v)}</text>`;
+  });
+  const pts = dados.saldo.map(p => [cx(p.dia - 1), y(p.acumuladoMin)]);
+  if (pts.length > 1) s += `<polyline class="linha" points="${pts.map(p => p.join(',')).join(' ')}"/>`;
+  pts.forEach(p => { s += `<circle class="ponto" cx="${p[0]}" cy="${p[1]}" r="2.5"/>`; });
+  marcacoesEixo(n).forEach(dia => {
+    s += `<text x="${cx(dia - 1)}" y="${H - 6}" text-anchor="middle">${dia}</text>`;
+  });
+  return s + '</svg>';
+};
+
+/* Exportação Excel (Etapa 20): arquivo .xlsx montado no próprio app, sem bibliotecas externas */
+const NOMES_MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const CRC_TABELA = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+const crc32 = bytes => { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) c = CRC_TABELA[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const xmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colLetra = i => { let s = ''; i++; while (i > 0) { s = String.fromCharCode(65 + ((i - 1) % 26)) + s; i = Math.floor((i - 1) / 26); } return s; };
+const serialData = ymd => (Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 86400000;
+const zipStore = arquivos => {
+  const enc = new TextEncoder();
+  const u16 = v => [v & 0xFF, (v >>> 8) & 0xFF];
+  const u32 = v => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
+  const partes = [], central = [];
+  let offset = 0;
+  arquivos.forEach(({ nome, dados }) => {
+    const nomeB = enc.encode(nome), crc = crc32(dados);
+    const local = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(dados.length), ...u32(dados.length), ...u16(nomeB.length), ...u16(0), ...nomeB]);
+    partes.push(local, dados);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(dados.length), ...u32(dados.length), ...u16(nomeB.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset), ...nomeB]));
+    offset += local.length + dados.length;
+  });
+  const cenTam = central.reduce((a, b) => a + b.length, 0);
+  const fim = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(arquivos.length), ...u16(arquivos.length), ...u32(cenTam), ...u32(offset), ...u16(0)]);
+  const todos = [...partes, ...central, fim];
+  const out = new Uint8Array(todos.reduce((a, b) => a + b.length, 0));
+  let p = 0;
+  todos.forEach(b => { out.set(b, p); p += b.length; });
+  return out;
+};
+const ESTILOS_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="[h]:mm"/><numFmt numFmtId="165" formatCode="hh:mm"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/></numFmts><fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F5EFF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF8A94A6"/></top><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+/* Célula: número, texto, vazia ou fórmula {f, cache, s}; estilo em s (índice de ESTILOS_XML) */
+const celulaXml = (ref, c) => {
+  if (c === null || c === undefined || c === '') return '';
+  let s = 0, v = c;
+  if (typeof c === 'object') {
+    s = c.s || 0; v = c.v;
+    if (c.f !== undefined) return `<c r="${ref}" s="${s}"><f>${xmlEsc(c.f)}</f><v>${c.cache ?? 0}</v></c>`;
+  }
+  if (typeof v === 'number') return `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+  if (v === null || v === undefined || v === '') return s ? `<c r="${ref}" s="${s}"/>` : '';
+  return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+};
+const folhaXml = pl => {
+  const linhas = pl.linhas.map((cells, i) => `<row r="${i + 1}">${cells.map((c, j) => celulaXml(colLetra(j) + (i + 1), c)).join('')}</row>`).join('');
+  const cols = pl.larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+  const vista = pl.congelar
+    ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+    : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${vista}<cols>${cols}</cols><sheetData>${linhas}</sheetData></worksheet>`;
+};
+const gerarXlsx = planilhas => {
+  const enc = new TextEncoder();
+  const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const sheets = planilhas.map((pl, i) => `<sheet name="${xmlEsc(pl.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('');
+  const rels = planilhas.map((pl, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+    + `<Relationship Id="rId${planilhas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`;
+  const overrides = planilhas.map((pl, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('');
+  const arq = [
+    { nome: '[Content_Types].xml', dados: enc.encode(`${H}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${overrides}</Types>`) },
+    { nome: '_rels/.rels', dados: enc.encode(`${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`) },
+    { nome: 'xl/workbook.xml', dados: enc.encode(`${H}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets}</sheets></workbook>`) },
+    { nome: 'xl/_rels/workbook.xml.rels', dados: enc.encode(`${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`) },
+    { nome: 'xl/styles.xml', dados: enc.encode(ESTILOS_XML) },
+    ...planilhas.map((pl, i) => ({ nome: `xl/worksheets/sheet${i + 1}.xml`, dados: enc.encode(folhaXml(pl)) }))
+  ];
+  return zipStore(arq);
+};
+/* Aba de um mês: batidas com totais em fórmula e lançamentos abaixo */
+const planilhaMes = (nome, r) => {
+  const n = r.linhas.length, fimDados = Math.max(n + 1, 2);
+  const hora = min => (min === null || min === undefined ? '' : { v: min / 1440, s: 3 });
+  const dur = min => (min ? { v: min / 1440, s: 4 } : '');
+  const linhas = [
+    ['Data', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Débito', 'Justificativas'].map(t => ({ v: t, s: 1 }))
+  ];
+  r.linhas.forEach(l => linhas.push([
+    { v: serialData(l.data), s: 2 }, hora(l.minEntrada), hora(l.minSaidaInt), hora(l.minRetorno), hora(l.minSaida),
+    l.trabalhadoMin === null ? '' : { v: l.trabalhadoMin / 1440, s: 4 },
+    dur(l.bancoMin), dur(l.extraMin), dur(l.debitoMin),
+    { v: l.justificativas || '', s: 8 }
+  ]));
+  const soma = chave => r.linhas.reduce((a, l) => a + (l[chave] || 0), 0) / 1440;
+  const col = (letra, chave) => ({ f: `SUM(${letra}2:${letra}${fimDados})`, cache: soma(chave), s: 5 });
+  if (n > 0) linhas.push([
+    { v: 'Total do mês', s: 6 }, { s: 6 }, { s: 6 }, { s: 6 }, { s: 6 },
+    col('F', 'trabalhadoMin'), col('G', 'bancoMin'), col('H', 'extraMin'), col('I', 'debitoMin'), { s: 6 }
+  ]);
+  if (r.lancMes.length) {
+    linhas.push([]);
+    linhas.push([{ v: 'Lançamentos', s: 9 }]);
+    linhas.push(['Data', 'Justificativa', 'Descrição', 'Anexos', 'Compensado'].map(t => ({ v: t, s: 1 })));
+    r.lancMes.forEach(l => linhas.push([
+      { v: serialData(l.data), s: 2 }, { v: r.justs[l.justificativaId] || '', s: 8 }, { v: l.descricao || '', s: 8 },
+      { v: l.anexos.map(a => a.nome).join(' | '), s: 8 }, l.minutosCompensados ? { v: l.minutosCompensados / 1440, s: 4 } : ''
+    ]));
+  }
+  return {
+    pl: { nome, congelar: true, larguras: [12, 11, 14, 15, 11, 13, 12, 12, 12, 42], linhas },
+    resumo: { nome, fim: fimDados, trab: soma('trabalhadoMin'), banco: soma('bancoMin'), extra: soma('extraMin'), deb: soma('debitoMin') }
+  };
+};
+/* Aba de resumo: totais de cada mês por fórmula que referencia a aba do mês */
+const planilhaResumo = (ano, resumos) => {
+  const linhas = [[{ v: `Resumo de ponto · ${ano}`, s: 7 }], [], ['Mês', 'Trabalhado', 'Banco', 'Extra', 'Débito'].map(t => ({ v: t, s: 1 }))];
+  const primeira = 4;
+  resumos.forEach((m, i) => {
+    const ref = c => `SUM('${m.nome}'!${c}2:${c}${m.fim})`;
+    linhas.push([
+      { v: m.nome },
+      { f: ref('F'), cache: m.trab, s: 4 }, { f: ref('G'), cache: m.banco, s: 4 },
+      { f: ref('H'), cache: m.extra, s: 4 }, { f: ref('I'), cache: m.deb, s: 4 }
+    ]);
+  });
+  const ultima = primeira + resumos.length - 1;
+  const tot = (c, chave) => ({ f: `SUM(${c}${primeira}:${c}${ultima})`, cache: resumos.reduce((a, m) => a + m[chave], 0), s: 5 });
+  linhas.push([{ v: 'Total do ano', s: 6 }, tot('B', 'trab'), tot('C', 'banco'), tot('D', 'extra'), tot('E', 'deb')]);
+  return { nome: 'Resumo', congelar: false, larguras: [16, 14, 14, 14, 14], linhas };
+};
 /*REGRAS-FIM*/
 
 const PADROES = [
@@ -720,9 +981,10 @@ const gerarId = p => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${
 const byNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
 const duplicada = (lista, nome, idIgnorar) =>
   lista.some(j => j.id !== idIgnorar && j.nome.trim().toLowerCase() === nome.trim().toLowerCase());
+const capInicio = t => t.charAt(0).toUpperCase() + t.slice(1);
 const formatarData = iso => {
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+  return capInicio(new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }));
 };
 const previstoHoje = cfg => {
   const v = vigenteEm(cfg, hoje());
@@ -892,7 +1154,7 @@ async function renderInicio() {
   const dia = await batidasDoDia(hoje());
   const prox = proximoPasso(dia);
   document.getElementById('dataHoje').textContent =
-    new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+    capInicio(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }));
   document.getElementById('progresso').replaceChildren(...SEQ.map(s => {
     const f = dia.find(b => b.tipo === s.id);
     return h('div', { class: 'passo' + (f ? ' feito' : '') }, s.nome, h('small', { text: f ? hm(f.hora) : '—' }));
@@ -924,6 +1186,7 @@ async function renderInicio() {
     est.expirados ? h('div', { class: 'tag alerta', text: `Expirados pelo prazo: ${hhmm(est.expirados)}` }) : null,
     est.naoAplicado ? h('div', { class: 'tag alerta', text: `Compensação sem saldo: ${hhmm(est.naoAplicado)}` }) : null,
     h('button', { class: 'btn sec', text: 'Jornada e banco de horas', onclick: abrirConfiguracoes }),
+    h('button', { class: 'btn sec', text: 'Alarmes e lembretes', onclick: abrirAlarmes }),
     h('button', { class: 'btn sec', text: 'Relatórios e backup', onclick: abrirRelatorios })
   ].filter(Boolean));
 }
@@ -1080,6 +1343,43 @@ async function abrirManual() {
 
 /* ---------- Configurações: jornada, intervalo, vigência e prazo do banco (RF10) ---------- */
 const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0];
+async function abrirAlarmes() {
+  const cfg = await obterConfig();
+  const interruptor = (rotulo, ajuda, marcado) => {
+    const c = h('input', { type: 'checkbox', ...(marcado ? { checked: true } : {}) });
+    const el = h('label', { class: 'switch-linha' },
+      h('div', {}, h('strong', { text: rotulo }), h('div', { class: 'muted', text: ajuda })),
+      h('span', { class: 'switch' }, c, h('span', { class: 'trilho' })));
+    return { c, el };
+  };
+  const alarme = interruptor('Alarme do retorno do intervalo',
+    'Toca no horário previsto do retorno, uma vez por dia, quando a saída para o intervalo foi registrada e o retorno ainda não.', !!cfg.alarmeRetorno);
+  const lembretes = interruptor('Lembretes de batida',
+    'Avisam no horário previsto quando uma batida ainda não foi registrada. Funcionam com o app aberto ou instalado.', !!cfg.lembretes?.ativos);
+  const almoco = h('input', { type: 'number', min: '1', step: '0.5', value: String(cfg.lembretes?.almocoAposHoras ?? 4) });
+  const salvarAlarmes = async () => {
+    erroSheet('');
+    const horas = parseFloat(almoco.value);
+    if (!horas || horas <= 0) return erroSheet('Informe as horas de trabalho até o intervalo.');
+    if ((alarme.c.checked || lembretes.c.checked) && 'Notification' in window && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch { /* navegador sem suporte: segue sem notificação */ }
+    }
+    await salvar('config', {
+      ...cfg,
+      alarmeRetorno: alarme.c.checked,
+      lembretes: { ativos: lembretes.c.checked, almocoAposHoras: horas }
+    });
+    await auditar('editou', 'configuracao', 'principal', `alarme do retorno ${alarme.c.checked ? 'ligado' : 'desligado'}, lembretes ${lembretes.c.checked ? 'ligados' : 'desligados'}`);
+    fecharSheet();
+  };
+  abrirSheet('Alarmes e lembretes', h('div', {},
+    alarme.el,
+    lembretes.el,
+    campo('Horas de trabalho até o intervalo', almoco),
+    h('div', { class: 'muted', style: 'margin-top:10px', text: 'O alarme depende do aviso do navegador. Com o app fechado, o celular pode não tocar.' }),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarAlarmes }))));
+}
+
 async function abrirConfiguracoes() {
   const cfg = await obterConfig();
   const atual = vigenteEm(cfg, hoje());
@@ -1093,9 +1393,6 @@ async function abrirConfiguracoes() {
   const interv = h('input', { type: 'number', min: '0', value: String(atual.intervaloMin) });
   const prazo = h('input', { type: 'number', min: '1', value: String(cfg.prazoBancoMeses) });
   const vig = h('input', { type: 'date', value: hoje() });
-  const lembAtivo = h('input', { type: 'checkbox', ...(cfg.lembretes?.ativos ? { checked: true } : {}) });
-  const alarmeAtivo = h('input', { type: 'checkbox', ...(cfg.alarmeRetorno ? { checked: true } : {}) });
-  const almocoH = h('input', { type: 'number', min: '1', step: '0.5', value: String(cfg.lembretes?.almocoAposHoras ?? 4) });
 
   const salvarCfg = async () => {
     erroSheet('');
@@ -1115,13 +1412,9 @@ async function abrirConfiguracoes() {
     const nova = { vigenteDe: vig.value, intervaloMin: im, dias };
     const versoes = cfg.versoes.filter(v => v.vigenteDe !== nova.vigenteDe).concat(nova);
     desbloquearAudio();
-    if ((lembAtivo.checked || alarmeAtivo.checked) && 'Notification' in window && Notification.permission === 'default') {
-      try { await Notification.requestPermission(); } catch { /* navegador sem suporte: segue sem notificação */ }
-    }
     await salvar('config', {
       ...cfg, versoes, prazoBancoMeses: pm,
-      lembretes: { ativos: lembAtivo.checked, almocoAposHoras: parseFloat(almocoH.value) || 4 },
-      alarmeRetorno: alarmeAtivo.checked
+      lembretes: cfg.lembretes, alarmeRetorno: cfg.alarmeRetorno
     });
     await auditar('editou', 'configuracao', 'principal', `jornada vigente a partir de ${vig.value}, intervalo ${im} min, prazo ${pm} meses`);
     fecharSheet();
@@ -1134,10 +1427,6 @@ async function abrirConfiguracoes() {
     campo('Intervalo de almoço (min)', interv),
     campo('Vigente a partir de', vig),
     campo('Prazo para compensar o banco (meses)', prazo),
-    h('div', { class: 'muted', style: 'margin-top:12px', text: 'Lembretes de batida: avisam no horário previsto quando a batida não foi registrada. Funcionam com o app aberto ou instalado, conforme o navegador permitir.' }),
-    h('label', { class: 'dow' }, lembAtivo, h('span', { text: 'Ativar lembretes' })),
-    h('label', { class: 'dow' }, alarmeAtivo, h('span', { text: 'Alarme do retorno do intervalo' })),
-    campo('Horas de trabalho até o intervalo', almocoH),
     h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarCfg }))
   ));
 }
@@ -1146,7 +1435,8 @@ async function abrirConfiguracoes() {
 let mesPainel = hoje().slice(0, 7);
 const rotuloMes = ym => {
   const [y, m] = ym.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const txt = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  return capInicio(txt);
 };
 const tile = (valor, rotulo) => h('div', { class: 'tile' },
   h('div', { class: 'v', text: valor }), h('div', { class: 'l', text: rotulo }));
@@ -1158,6 +1448,16 @@ async function renderPainel() {
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
   const est = await estadoBanco(cfg);
   const p = gerarPainel(mesPainel, cfg, batidas, lancs, hoje(), minutos(agoraHora()));
+  const dadosGrafico = dadosGraficoMes(mesPainel, cfg, batidas, hoje());
+  const cardGrafico = (titulo, legenda, markup) => {
+    const g = h('div', { class: 'grafico' });
+    g.innerHTML = markup;
+    return h('div', { class: 'card', style: 'margin-top:14px' }, h('strong', { text: titulo }), g, h('div', { class: 'grafico-legenda', text: legenda }));
+  };
+  const graficos = dadosGrafico.saldo.length
+    ? [cardGrafico('Horas por dia', 'Barras: horas trabalhadas. Traço tracejado: jornada prevista.', markupBarras(dadosGrafico)),
+       cardGrafico('Saldo acumulado no mês', 'Horas trabalhadas menos a jornada prevista, nos dias completos.', markupSaldo(dadosGrafico))]
+    : [h('div', { class: 'card', style: 'margin-top:14px' }, h('div', { class: 'muted', text: 'Os gráficos aparecem quando houver dias registrados neste mês.' }))];
   document.getElementById('painelConteudo').replaceChildren(
     h('div', { class: 'mes-nav' },
       h('button', { class: 'btn sec auto', text: '‹', onclick: () => { mesPainel = shiftMes(mesPainel, -1); renderPainel(); } }),
@@ -1174,6 +1474,7 @@ async function renderPainel() {
       tile(String(p.atestados), `Atestados (${p.anexosAtestados} anexo(s))`),
       tile(String(p.declaracoes), 'Declarações de horas'),
       tile(String(p.faltas), 'Faltas e ausências')),
+    ...graficos,
     h('div', { class: 'card', style: 'margin-top:14px' },
       h('strong', { text: 'Justificativas do mês' }),
       Object.keys(p.porJust).length
@@ -1698,6 +1999,20 @@ async function abrirRelatorios() {
     const r = await dadosRelatorio(ym);
     baixar(`ponto-${ym}.csv`, '\uFEFF' + gerarCSV(r.linhas, r.lancMes, r.justs), 'text/csv;charset=utf-8');
   };
+  const exportarXlsx = async () => {
+    const ym = pegarMes(); if (!ym) return;
+    const ano = ym.slice(0, 4);
+    const abas = [], resumos = [];
+    for (let m = 1; m <= 12; m++) {
+      const r = await dadosRelatorio(`${ano}-${String(m).padStart(2, '0')}`);
+      if (!r.linhas.length && !r.lancMes.length) continue;
+      const { pl, resumo } = planilhaMes(`${NOMES_MES[m - 1]} ${ano}`, r);
+      abas.push(pl); resumos.push(resumo);
+    }
+    if (!abas.length) { erroSheet(`Não há registros em ${ano} para exportar.`); return; }
+    const bytes = gerarXlsx([planilhaResumo(ano, resumos), ...abas]);
+    await baixar(`ponto-${ano}.xlsx`, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  };
   const arq = h('input', { type: 'file', accept: '.json,application/json' });
   arq.addEventListener('change', async () => {
     const f = arq.files[0];
@@ -1712,7 +2027,8 @@ async function abrirRelatorios() {
     h('div', { class: 'acoes' },
       h('button', { class: 'btn sec', text: 'Ver na tela', onclick: verTela }),
       h('button', { class: 'btn sec', text: 'PDF (imprimir)', onclick: imprimir }),
-      h('button', { class: 'btn sec', text: 'Excel (CSV)', onclick: exportarCSV })),
+      h('button', { class: 'btn sec', text: 'Excel (CSV)', onclick: exportarCSV }),
+      h('button', { class: 'btn sec', text: 'Excel (.xlsx)', onclick: exportarXlsx })),
     previa,
     h('h3', { text: 'Backup' }),
     h('div', { class: 'muted', text: 'Seus dados ficam somente neste aparelho. Nenhuma informação é enviada para servidores.' }),
@@ -2212,6 +2528,7 @@ async function abrirDiaCalendario(d) {
 }
 
 /* ---------- Navegação ---------- */
+const VERSAO_APP = '2.0';
 const TELAS = {
   inicio: renderInicio,
   painel: renderPainel,
@@ -2302,6 +2619,16 @@ document.getElementById('camera').addEventListener('change', async e => {
     btnB.scrollIntoView({ block: 'center' });
     history.replaceState(null, '', location.pathname);
   }
+  document.getElementById('versaoCab').textContent = `Registro de ponto · v${VERSAO_APP}`;
+  const splash = document.getElementById('splash');
+  document.getElementById('splashVersao').textContent = `Versão ${VERSAO_APP}`;
+  const fecharSplash = () => {
+    if (splash.classList.contains('saindo')) return;
+    splash.classList.add('saindo');
+    setTimeout(() => splash.classList.add('oculto'), 460);
+  };
+  splash.addEventListener('click', fecharSplash);
+  setTimeout(fecharSplash, matchMedia('(prefers-reduced-motion: reduce)').matches ? 700 : 1800);
   setInterval(verificarLembretes, 60000);
   setInterval(verificarAlarmeRetorno, 15000);
   document.addEventListener('pointerdown', desbloquearAudio, { once: true });
