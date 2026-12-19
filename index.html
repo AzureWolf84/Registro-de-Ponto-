@@ -91,6 +91,15 @@ nav button.ativo svg{color:#62b8ff;filter:drop-shadow(0 0 6px rgba(98,184,255,.9
 nav button.ativo::after{content:'';position:absolute;left:8%;right:8%;bottom:calc(-1 * var(--faixa) / 2 - 2px);height:4px;border-radius:3px;background:var(--amarelo);box-shadow:0 0 10px rgba(255,210,31,.9)}
 nav button.ativo::before,nav button.ativo + button::before{display:none}
 
+/* ---------- Alarme tocando ---------- */
+#alarmeAtivo{position:fixed;left:12px;right:12px;bottom:calc(var(--nav-h) + var(--seg-base) + 14px);z-index:40;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:linear-gradient(180deg,#0a2a8a,#061a62);border:2px solid var(--amarelo);box-shadow:0 0 22px rgba(255,210,31,.7),0 8px 24px rgba(0,0,0,.6);animation:pulsa 1s ease-in-out infinite}
+#alarmeAtivo .alarme-txt{flex:1;min-width:0;font-size:16px}
+#alarmeAtivo .btn{width:auto;margin:0;padding:12px 22px}
+@keyframes pulsa{50%{box-shadow:0 0 34px rgba(255,210,31,1),0 8px 24px rgba(0,0,0,.6)}}
+input[type=range]{width:100%;padding:0;margin:6px 0 10px;background:none;border:0;box-shadow:none;accent-color:var(--amarelo);height:34px}
+.linha-vol{display:flex;justify-content:space-between;margin-top:12px;font-weight:600}
+.sec-titulo{margin:18px 0 6px;font-size:18px;color:var(--amarelo)}
+
 /* ---------- Painéis (cartões) ---------- */
 .card{background:var(--grad-painel);border:var(--borda-neon);border-radius:var(--raio-painel);padding:16px;margin-bottom:14px;box-shadow:var(--brilho),inset 0 1px 0 rgba(255,255,255,.08);color:var(--ink)}
 .card.clicavel{cursor:pointer}
@@ -1317,7 +1326,7 @@ function pedirFoto(cb, aoCapturar) { abrirCamera(cb, aoCapturar); }
 let db;
 function abrirDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('ponto-db', 5);
+    const r = indexedDB.open('ponto-db', 6);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('batidas')) {
@@ -1337,6 +1346,9 @@ function abrirDB() {
       }
       if (!d.objectStoreNames.contains('fotos')) {
         d.createObjectStore('fotos', { keyPath: 'id' });
+      }
+      if (!d.objectStoreNames.contains('sons')) {
+        d.createObjectStore('sons', { keyPath: 'id' });   /* som do alarme escolhido no celular (não entra no backup) */
       }
       if (!d.objectStoreNames.contains('snapshots')) {
         d.createObjectStore('snapshots', { keyPath: 'id' }).createIndex('em', 'em');
@@ -1895,26 +1907,91 @@ async function abrirAlarmes() {
   const lembretes = interruptor('Lembretes de batida',
     'Avisam no horário previsto quando uma batida ainda não foi registrada. Dependem do navegador: com o app fechado ou o celular bloqueado, podem não tocar.', !!cfg.lembretes?.ativos);
   const almoco = h('input', { type: 'number', min: '1', step: '0.5', value: String(cfg.lembretes?.almocoAposHoras ?? 4) });
+
+  /* Som do alarme */
+  const som = somDe(cfg);
+  const selFonte = h('select', {}, ...Object.entries(SONS).map(([k, v]) => h('option', { value: k, text: v })));
+  selFonte.value = SONS[som.fonte] ? som.fonte : 'alarme';
+  const vol = h('input', { type: 'range', min: '10', max: '100', step: '5', value: String(Math.round(som.volume * 100)) });
+  const rotVol = h('span', { class: 'muted', text: `${vol.value}%` });
+  vol.addEventListener('input', () => { rotVol.textContent = `${vol.value}%`; });
+  const selDur = h('select', {}, ...[5, 10, 15, 30, 60].map(n => h('option', { value: String(n), text: `${n} segundos` })));
+  selDur.value = [5, 10, 15, 30, 60].includes(som.duracao) ? String(som.duracao) : '15';
+  const vibr = interruptor('Vibrar junto com o som', 'Vibra durante o alarme, se o celular permitir.', som.vibrar);
+  let novoArquivo = null, novoBuffer = null, nomeArq = som.nomeArquivo || '';
+  const nomeEl = h('div', { class: 'muted', text: nomeArq ? `Arquivo: ${nomeArq}` : 'Nenhum arquivo escolhido.' });
+  const entrada = h('input', { type: 'file', accept: 'audio/*', style: 'display:none' });
+  const ajudaFonte = h('div', { class: 'muted', style: 'margin-top:6px' });
+  const blocoArq = h('div', { style: 'margin-top:8px' }, nomeEl,
+    h('button', { class: 'btn sec', type: 'button', text: 'Escolher som do celular', onclick: () => entrada.click() }), entrada);
+  const AJUDA = {
+    sistema: 'Usa o som padrão de notificação do celular (definido nas configurações do Android para este app/navegador). Exige permissão de avisos e não tem volume, duração ou parada pelo app.',
+    arquivo: 'Escolha um arquivo de áudio (MP3, WAV, OGG ou M4A, até 5 MB) no seu celular. Toques, alarmes e notificações costumam estar nas pastas Ringtones, Alarms e Notifications do armazenamento.'
+  };
+  const atualizarSom = () => {
+    blocoArq.style.display = selFonte.value === 'arquivo' ? '' : 'none';
+    ajudaFonte.textContent = AJUDA[selFonte.value] || '';
+    ajudaFonte.style.display = AJUDA[selFonte.value] ? '' : 'none';
+  };
+  selFonte.addEventListener('change', atualizarSom);
+  atualizarSom();
+  entrada.addEventListener('change', async () => {
+    const f = entrada.files && entrada.files[0];
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return erroSheet('O arquivo passa de 5 MB. Escolha um som mais curto.');
+    try { novoBuffer = await decodificarSom(f); }
+    catch { return erroSheet('Não foi possível ler esse arquivo de som. Use MP3, WAV, OGG ou M4A.'); }
+    novoArquivo = f; nomeArq = f.name;
+    nomeEl.textContent = `Arquivo: ${nomeArq}`;
+    selFonte.value = 'arquivo'; atualizarSom(); erroSheet('');
+  });
+  const lerSom = () => ({ fonte: selFonte.value, volume: parseInt(vol.value, 10) / 100, duracao: parseInt(selDur.value, 10), vibrar: vibr.c.checked, nomeArquivo: nomeArq });
+  const testar = async () => {
+    erroSheet('');
+    const s = lerSom();
+    if (s.fonte === 'arquivo' && !novoBuffer && !(await carregarBufferArquivo())) return erroSheet('Escolha um arquivo de som antes de testar.');
+    if (s.fonte === 'sistema') {
+      if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* sem suporte */ } }
+      await notificar('Teste de alarme', 'Este é o som de aviso do celular.');
+      return;
+    }
+    await tocarAlarme({ som: s, buffer: novoBuffer, duracao: Math.min(s.duracao, 6), titulo: 'Teste de som' });
+  };
+
   const salvarAlarmes = async () => {
     erroSheet('');
     const horas = parseFloat(almoco.value);
     if (!horas || horas <= 0) return erroSheet('Informe as horas de trabalho até o intervalo.');
-    if ((alarme.c.checked || lembretes.c.checked) && 'Notification' in window && Notification.permission === 'default') {
-      try { await Notification.requestPermission(); } catch { /* navegador sem suporte: segue sem notificação */ }
+    if (selFonte.value === 'arquivo' && !novoArquivo && !nomeArq) return erroSheet('Escolha um arquivo de som ou outra opção de som.');
+    if ((alarme.c.checked || lembretes.c.checked || selFonte.value === 'sistema') && 'Notification' in window && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch { /* sem notificação */ }
+    }
+    if (novoArquivo) {
+      await salvar('sons', { id: 'alarme', blob: novoArquivo, nome: nomeArq });
+      bufferArquivo = novoBuffer;
     }
     await salvar('config', {
       ...cfg,
       alarmeRetorno: alarme.c.checked,
-      lembretes: { ativos: lembretes.c.checked, almocoAposHoras: horas }
+      lembretes: { ativos: lembretes.c.checked, almocoAposHoras: horas },
+      som: lerSom()
     });
-    await auditar('editou', 'configuracao', 'principal', `alarme do retorno ${alarme.c.checked ? 'ligado' : 'desligado'}, lembretes ${lembretes.c.checked ? 'ligados' : 'desligados'}`);
+    await auditar('editou', 'configuracao', 'principal', `alarme do retorno ${alarme.c.checked ? 'ligado' : 'desligado'}, lembretes ${lembretes.c.checked ? 'ligados' : 'desligados'}, som ${SONS[selFonte.value]}`);
     fecharSheet();
   };
   abrirSheet('Alarmes e lembretes', h('div', {},
     alarme.el,
     lembretes.el,
     campo('Horas de trabalho até o intervalo', almoco),
-    h('div', { class: 'muted', style: 'margin-top:10px', text: 'O alarme depende do aviso do navegador. Com o app fechado, o celular pode não tocar.' }),
+    h('h3', { class: 'sec-titulo', text: 'Som do alarme' }),
+    campo('Som', selFonte), ajudaFonte, blocoArq,
+    h('div', { class: 'linha-vol' }, h('span', { text: 'Volume' }), rotVol), vol,
+    campo('Duração do alarme', selDur),
+    vibr.el,
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn sec', type: 'button', text: 'Testar som', onclick: testar }),
+      h('button', { class: 'btn sec', type: 'button', text: 'Parar', onclick: pararAlarme })),
+    h('div', { class: 'muted', style: 'margin-top:10px', text: 'O navegador não permite ao app listar os toques do telefone: por isso o som do celular é escolhido por arquivo. O alarme só toca com o app aberto; com o app fechado ou o celular bloqueado, ele pode não tocar.' }),
     h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarAlarmes }))));
 }
 
@@ -2697,11 +2774,11 @@ async function abrirRelatorios() {
 }
 
 /* ---------- Lembretes de batida (RF14) ---------- */
-async function notificar(titulo, corpo) {
+async function notificar(titulo, corpo, persistente = false) {
   if ('Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
     try {
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification(titulo, { body: corpo, icon: 'icon-192.png', tag: titulo });
+      await reg.showNotification(titulo, { body: corpo, icon: 'icon-192.png', tag: titulo, silent: false, renotify: true, vibrate: [300, 150, 300], requireInteraction: persistente });
       return;
     } catch { /* sem notificação do sistema: aviso dentro do app */ }
   }
@@ -2721,6 +2798,7 @@ async function verificarLembretes() {
     const jaAvisados = cfg.avisos?.dia === dia ? cfg.avisos.tipos : [];
     const novos = pendentes.filter(p => !jaAvisados.includes(p.tipo));
     if (!novos.length) return;
+    await tocarAlarme({ duracao: 5, titulo: `Bater ponto: ${nomeTipo(novos[0].tipo)}` });
     for (const p of novos) await notificar(`Bater ponto: ${nomeTipo(p.tipo)}`, 'Você ainda não registrou esta batida.');
     await salvar('config', { ...cfg, avisos: { dia, tipos: [...jaAvisados, ...novos.map(p => p.tipo)] } });
   } finally {
@@ -3083,20 +3161,109 @@ function desbloquearAudio() {
   } catch { /* navegador sem áudio */ }
 }
 
-function tocarAlarme() {
-  if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
-  if (!audioCtx) return;
-  for (let i = 0; i < 3; i++) {
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.frequency.value = 880;
-    g.gain.value = 0.3;
-    o.connect(g);
-    g.connect(audioCtx.destination);
-    const t = audioCtx.currentTime + i * 0.6;
-    o.start(t);
-    o.stop(t + 0.4);
+/* Configuração do som: fonte (tom do app, som do aviso do celular ou arquivo escolhido), volume, duração e vibração */
+const SOM_PADRAO = { fonte: 'alarme', volume: 0.8, duracao: 15, vibrar: true, nomeArquivo: '' };
+const SONS = {
+  alarme: 'Alarme clássico', sino: 'Sino', sirene: 'Sirene', digital: 'Digital (bipes rápidos)', suave: 'Suave',
+  sistema: 'Som do aviso do celular', arquivo: 'Arquivo de som do celular'
+};
+/* Cada evento: [freq inicial, freq final, início (s), duração (s), onda, volume, decai?] */
+const CICLOS = {
+  alarme:  { per: 2.4, ev: [[880, 880, 0, .4, 'sine', .6], [880, 880, .6, .4, 'sine', .6], [880, 880, 1.2, .4, 'sine', .6]] },
+  sino:    { per: 2.6, ev: [[1046, 1046, 0, 1.1, 'triangle', .7, 1], [784, 784, .55, 1.4, 'triangle', .7, 1]] },
+  sirene:  { per: 1.6, ev: [[600, 1000, 0, .8, 'sawtooth', .35], [1000, 600, .8, .8, 'sawtooth', .35]] },
+  digital: { per: 1.6, ev: [[1200, 1200, 0, .12, 'square', .3], [1200, 1200, .2, .12, 'square', .3], [1200, 1200, .4, .12, 'square', .3], [1200, 1200, .6, .12, 'square', .3]] },
+  suave:   { per: 2.4, ev: [[523, 523, 0, .5, 'sine', .6, 1], [659, 659, .35, .5, 'sine', .6, 1], [784, 784, .7, .7, 'sine', .6, 1]] }
+};
+const somDe = cfg => ({ ...SOM_PADRAO, ...(cfg?.som || {}) });
+
+let bufferArquivo = null;
+async function decodificarSom(blob) {
+  desbloquearAudio();
+  if (!audioCtx) throw new Error('sem áudio');
+  const ab = await blob.arrayBuffer();
+  return await new Promise((ok, err) => audioCtx.decodeAudioData(ab, ok, err));
+}
+async function carregarBufferArquivo() {
+  if (bufferArquivo) return bufferArquivo;
+  try {
+    const reg = await pedido(store('sons').get('alarme'));
+    if (reg?.blob) bufferArquivo = await decodificarSom(reg.blob);
+  } catch { /* arquivo ausente ou ilegível: usa o tom padrão */ }
+  return bufferArquivo;
+}
+
+let somAtivo = null;
+function pararAlarme() {
+  const s = somAtivo;
+  somAtivo = null;
+  if (s) try { s.parar(); } catch { /* já parado */ }
+  if (navigator.vibrate) try { navigator.vibrate(0); } catch { /* sem vibração */ }
+  document.getElementById('alarmeAtivo')?.remove();
+}
+
+/* opts: { som (configuração a usar no lugar da salva), buffer (arquivo já decodificado), duracao (s), titulo } */
+async function tocarAlarme(opts = {}) {
+  pararAlarme();
+  const som = { ...somDe(opts.som ? null : await obterConfig()), ...(opts.som || {}) };
+  const dur = Math.max(1, opts.duracao || som.duracao);
+  let fonte = som.fonte;
+  desbloquearAudio();
+  if (fonte === 'sistema' && !('Notification' in window && Notification.permission === 'granted')) fonte = 'alarme';
+  let buffer = null;
+  if (fonte === 'arquivo') {
+    buffer = opts.buffer || await carregarBufferArquivo();
+    if (!buffer) fonte = 'alarme';
   }
+  const nos = [];
+  const timers = [];
+  if (fonte !== 'sistema' && audioCtx) {
+    const mestre = audioCtx.createGain();
+    mestre.gain.value = Math.min(1, Math.max(0, som.volume));
+    mestre.connect(audioCtx.destination);
+    const t0 = audioCtx.currentTime + 0.05;
+    const fim = t0 + dur;
+    if (buffer) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer; src.loop = true;
+      src.connect(mestre); src.start(t0); src.stop(fim);
+      nos.push(src);
+    } else {
+      const ciclo = CICLOS[fonte] || CICLOS.alarme;
+      for (let c = 0; c * ciclo.per < dur; c++) {
+        for (const [f1, f2, ini, len, onda, vol, decai] of ciclo.ev) {
+          const t = t0 + c * ciclo.per + ini;
+          if (t >= fim) continue;
+          const e = Math.min(t + len, fim);
+          const o = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          o.type = onda;
+          o.frequency.setValueAtTime(f1, t);
+          if (f2 !== f1) o.frequency.linearRampToValueAtTime(f2, e);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+          if (decai) g.gain.exponentialRampToValueAtTime(0.0001, e);
+          else { g.gain.setValueAtTime(vol, Math.max(t + 0.02, e - 0.04)); g.gain.exponentialRampToValueAtTime(0.0001, e); }
+          o.connect(g); g.connect(mestre);
+          o.start(t); o.stop(e + 0.02);
+          nos.push(o);
+        }
+      }
+    }
+  }
+  if (som.vibrar && navigator.vibrate) {
+    const vibrar = () => { try { navigator.vibrate([400, 200, 400]); } catch { /* sem vibração */ } };
+    vibrar();
+    timers.push(setInterval(vibrar, 1500));
+  }
+  const parar = () => { timers.forEach(t => { clearInterval(t); clearTimeout(t); }); nos.forEach(n => { try { n.stop(); } catch { /* já parou */ } }); };
+  timers.push(setTimeout(pararAlarme, dur * 1000 + 100));
+  somAtivo = { parar };
+  const faixa = h('div', { id: 'alarmeAtivo', role: 'alert' },
+    h('div', { class: 'alarme-txt' }, h('strong', { text: opts.titulo || 'Alarme tocando' }),
+      audioCtx && audioCtx.state !== 'running' ? h('div', { class: 'muted', text: 'Toque na tela para liberar o som.' }) : null),
+    h('button', { class: 'btn prim', type: 'button', text: 'Parar', onclick: pararAlarme }));
+  document.body.appendChild(faixa);
 }
 
 let verificandoAlarme = false;
@@ -3113,9 +3280,9 @@ async function verificarAlarmeRetorno() {
     const intervaloMin = jornadaDoDia(cfg, dia).intervaloMin;
     if (!deveAlarmarRetorno(batidas, intervaloMin, minutos(agoraHora()), jaTocou, temLancamento)) return;
     await salvar('config', { ...cfg, alarmeRetornoDia: { dia, tocou: true } });
-    tocarAlarme();
+    await tocarAlarme({ titulo: 'Hora de voltar do intervalo' });
     mostrarErro('Hora de voltar do intervalo. Bata o retorno.');
-    await notificar('Retorno do intervalo', 'Hora de voltar ao trabalho. Bata o retorno do intervalo.');
+    await notificar('Retorno do intervalo', 'Hora de voltar ao trabalho. Bata o retorno do intervalo.', true);
   } finally {
     verificandoAlarme = false;
   }
