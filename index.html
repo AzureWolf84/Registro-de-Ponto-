@@ -251,6 +251,57 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .mes-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .mes-nav strong{font-size:18px}
 
+/* ---------- Registros (etapa 3) ---------- */
+.mes-nav{gap:10px}
+.mes-seta{flex:none;width:50px;height:50px;border-radius:50%;border:2px solid rgba(120,200,255,.95);background:var(--grad-sec);color:#fff;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:var(--brilho)}
+.mes-seta .ico{width:28px;height:28px}
+.mes-seta:active{filter:brightness(1.2)}
+.mes-pilula{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:10px;height:50px;border-radius:999px;background:linear-gradient(180deg,rgba(10,40,130,.9),rgba(3,13,46,.9));border:2px solid rgba(120,200,255,.9);box-shadow:var(--brilho)}
+.mes-pilula .ico{width:28px;height:28px;color:#cfe3ff}
+.mes-pilula strong{font-size:min(22px,5.6vw);white-space:nowrap}
+.ico-btn{display:flex;align-items:center;justify-content:center;gap:10px}
+.ico-btn .ico{width:26px;height:26px}
+.acoes .ico-btn{font-size:min(15px,3.8vw);white-space:nowrap;gap:8px}
+.acoes .ico-btn .ico{width:22px;height:22px}
+.sheet-topo strong{font-size:min(21px,5vw)}
+#btnFaltante{margin-top:0;margin-bottom:14px;border-radius:22px;background:var(--grad-sec);color:#fff;border-color:rgba(120,200,255,.9);box-shadow:var(--brilho),inset 0 1px 0 rgba(255,255,255,.3)}
+.card.dia{padding:0;overflow:hidden}
+.dia-cab{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;background:none;color:inherit;font-family:inherit;text-align:left;cursor:pointer}
+.dia-ico{flex:none;width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:var(--grad-sec);border:1.5px solid rgba(120,200,255,.9);box-shadow:var(--brilho)}
+.dia-ico .ico{width:30px;height:30px}
+.dia-tit{flex:1;min-width:0}
+.dia-tit strong{display:block;font-size:min(21px,5.4vw);font-weight:800}
+.dia-res{font-size:14.5px;color:#e4eeff;margin-top:2px}
+.dia-seta{flex:none;width:42px;height:42px;border-radius:50%;border:2px solid rgba(120,200,255,.95);display:flex;align-items:center;justify-content:center;background:rgba(4,14,48,.7)}
+.dia-seta .ico{width:26px;height:26px}
+.dia-corpo{display:none;padding:2px 14px 14px;border-top:1px solid var(--line)}
+.card.dia.aberto .dia-corpo{display:block}
+.dia-corpo .btn{margin-top:10px}
+.item .h-num{font-size:20px;font-weight:800;margin-right:4px}
+.item .hora{font-size:18px}
+.item-ico{flex:none;width:42px;height:42px;border-radius:50%;border:2px solid rgba(120,200,255,.95);display:flex;align-items:center;justify-content:center;background:rgba(4,14,48,.7);color:#fff}
+.item-ico .ico{width:24px;height:24px}
+.tag .ico{width:15px;height:15px;vertical-align:-3px;margin-right:5px}
+.thumb.lanc{flex-direction:column;gap:4px;width:84px;height:68px;background:var(--grad-sec);color:#fff;font-size:13px;font-weight:700}
+.thumb.lanc .ico{width:26px;height:26px}
+.reg-banco{position:sticky;bottom:calc(var(--nav-h) + var(--seg-base) + 10px);z-index:5;display:flex;align-items:center;margin-top:6px;border-radius:22px;border:2px solid rgba(120,200,255,.9);background:linear-gradient(180deg,rgba(10,40,130,.97),rgba(3,13,46,.97));box-shadow:var(--brilho-forte)}
+.rb-col{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 12px}
+.rb-col + .rb-col{border-left:1.5px solid rgba(120,170,255,.5)}
+.rb-col .ico{width:36px;height:36px;color:var(--amarelo)}
+.rb-col small{display:block;font-size:13.5px;color:#e4eeff}
+.rb-col strong{font-size:min(19px,4.9vw);font-weight:800;white-space:nowrap}
+.rb-col strong.positivo{color:var(--verde)}
+.rb-col strong.devedor{color:var(--amarelo)}
+.sheet-ico{flex:none;width:44px;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;background:var(--grad-sec);border:1.5px solid rgba(120,200,255,.9)}
+.sheet-ico .ico{width:28px;height:28px}
+.campo-ico .rot{display:flex;align-items:center;gap:8px;color:#dbe7ff}
+.campo-ico .rot .ico{width:22px;height:22px}
+.rot-hist{display:flex;align-items:center;gap:8px;margin-top:14px;color:#dbe7ff;font-size:14px}
+.rot-hist .ico{width:22px;height:22px}
+.decl-card{display:flex;align-items:center;gap:12px;padding:12px;margin-top:10px;border-radius:18px;border:1.5px solid rgba(120,200,255,.85);background:var(--grad-painel);box-shadow:var(--brilho);cursor:pointer}
+.decl-card > .ico:first-child{width:40px;height:40px;color:#59a8ff}
+.decl-card > .ico:last-child{width:26px;height:26px}
+
 /* ---------- Calendário (base; refinado na etapa própria) ---------- */
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .cal-sem{text-align:center;font-size:13px;font-weight:700;color:#fff;padding:4px 0}
@@ -405,8 +456,9 @@ th{color:var(--muted);font-weight:600}
 
   <section id="t-registros" hidden>
     <div class="mes-nav" id="mesRegNav"></div>
-    <button class="btn prim" id="btnFaltante" type="button">+ Adicionar batida faltante</button>
+    <button class="btn prim ico-btn" id="btnFaltante" type="button"><span class="ico" data-ico="mais"></span><span>Adicionar batida faltante</span></button>
     <div id="lista-batidas"></div>
+    <div class="reg-banco" id="regBanco"></div>
   </section>
 
   <section id="t-lancamentos" hidden>
@@ -1287,6 +1339,7 @@ function h(tag, props = {}, ...filhos) {
   return e;
 }
 const campo = (rotulo, el) => h('label', {}, rotulo, el);
+const campoIco = (ico, rotulo, el) => h('label', { class: 'campo-ico' }, h('span', { class: 'rot' }, icone(ico), rotulo), el);
 
 /* Sheet (painel inferior) */
 let urlsSheet = [];
@@ -1294,9 +1347,10 @@ const urlSheet = blob => { const u = URL.createObjectURL(blob); urlsSheet.push(u
 let urlsLista = [];
 const urlLista = blob => { const u = URL.createObjectURL(blob); urlsLista.push(u); return u; };
 
-function abrirSheet(titulo, corpo) {
+function abrirSheet(titulo, corpo, ico) {
   document.getElementById('sheetBox').replaceChildren(
     h('div', { class: 'sheet-topo' },
+      ico ? h('span', { class: 'sheet-ico' }, icone(ico)) : null,
       h('strong', { text: titulo }),
       h('button', { class: 'sheet-fechar', type: 'button', 'aria-label': 'Fechar', text: '×', onclick: fecharSheet })),
     h('div', { class: 'sheet-erro erro' }),
@@ -1491,6 +1545,20 @@ async function renderInicio() {
 
 /* Ícones do Início (SVG estático, sem texto do usuário) */
 const ICONES = {
+  mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  esq: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  dir: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+  cima: '<svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg>',
+  baixo: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
+  alerta: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.8"/></svg>',
+  galeria: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 3.5 3-3 4 4.5"/></svg>',
+  etiqueta: '<svg viewBox="0 0 24 24"><path d="M3.5 12.5V4.5h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.3"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 011 1v10a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z"/><path d="M8 10h8M8 13h5"/></svg>',
+  historico: '<svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 108.5-8.5A8.5 8.5 0 005.3 7M3 4v4h4M12 8v4.5l3 1.8"/></svg>',
+  moedas: '<svg viewBox="0 0 24 24"><ellipse cx="9" cy="6.5" rx="6" ry="2.5"/><path d="M3 6.5v4c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-4M3 10.5v4c0 1.4 2.7 2.5 6 2.5M15 13.5c3 0 6 1 6 2.5s-2.7 2.5-6 2.5-6-1-6-2.5 2.7-2.5 6-2.5zM9 16v3.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V16"/></svg>',
+  lancamento: '<svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg>',
+  documento: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7M9 9h2"/></svg>',
   calendario: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M12 14h2M16 14h.01M8 17.5h2M12 17.5h2"/></svg>',
   digital: '<svg viewBox="0 0 48 48"><path d="M10 20c0-8 6-14 14-14s14 6 14 14M8 28c0-3 .5-5 1.5-8M40 28c0 4-1 8-3 12M14 40c1.5-3 2-6 2-10v-8c0-5 3.5-8 8-8s8 3 8 8v8c0 5 1 9 3 12M20 44c1.5-3 2-6 2-12v-8c0-1.5 1-2.5 2-2.5s2 1 2 2.5v8c0 5 .5 8 2.5 11.5M10 34c.5-3 1-6 1-10M32 8.5C28.5 6 25 5.5 21 6" /></svg>',
   seta: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
@@ -2150,18 +2218,32 @@ async function renderPainel() {
 
 /* ---------- Registros ---------- */
 let mesRegistros = hoje().slice(0, 7);
+let diasAbertos = new Set();
+let diasAbertosMes = '';
 async function renderRegistros() {
   urlsLista.forEach(u => URL.revokeObjectURL(u));
   urlsLista = [];
   const lista = document.getElementById('lista-batidas');
   document.getElementById('mesRegNav').replaceChildren(
-    h('button', { class: 'btn sec auto', type: 'button', text: '‹', onclick: () => { mesRegistros = shiftMes(mesRegistros, -1); renderRegistros(); } }),
-    h('strong', { text: rotuloMes(mesRegistros) }),
-    h('button', { class: 'btn sec auto', type: 'button', text: '›', onclick: () => { mesRegistros = shiftMes(mesRegistros, 1); renderRegistros(); } }));
+    h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: () => { mesRegistros = shiftMes(mesRegistros, -1); renderRegistros(); } }, icone('esq')),
+    h('div', { class: 'mes-pilula' }, icone('calendario'), h('strong', { text: rotuloMes(mesRegistros) })),
+    h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', onclick: () => { mesRegistros = shiftMes(mesRegistros, 1); renderRegistros(); } }, icone('dir')));
   const todas = registrosDoMes(await todasBatidas(), mesRegistros);
   const lancs = registrosDoMes(await listarStore('lancamentos'), mesRegistros);
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
   const cfg = await obterConfig();
+
+  /* Barra de banco de horas (créditos do mês exibido) */
+  const est = await estadoBanco(cfg);
+  const creditosMes = est.dias.filter(r => r.data.startsWith(mesRegistros)).reduce((t, r) => t + r.banco, 0);
+  document.getElementById('regBanco').replaceChildren(
+    h('div', { class: 'rb-col' }, icone('moedas'),
+      h('div', {}, h('small', { text: 'Banco de horas' }),
+        h('strong', { class: est.saldo < 0 ? 'devedor' : 'positivo', text: `${est.saldo < 0 ? 'Saldo devedor' : 'Saldo'}: ${fmtMin(est.saldo)}` }))),
+    h('div', { class: 'rb-col' }, icone('relogio'),
+      h('div', {}, h('small', { text: 'Créditos do mês' }),
+        h('strong', { class: creditosMes < 0 ? 'devedor' : 'positivo', text: fmtMin(creditosMes) }))));
+
   lista.replaceChildren();
   if (!todas.length && !lancs.length) {
     lista.append(h('div', { class: 'card vazio', text: 'Nenhum registro neste mês.' }));
@@ -2172,19 +2254,34 @@ async function renderRegistros() {
   const lancPorDia = {};
   lancs.forEach(l => { (lancPorDia[l.data] ??= []).push(l); });
   const datas = [...new Set([...Object.keys(grupos), ...Object.keys(lancPorDia)])].sort().reverse();
+  if (diasAbertosMes !== mesRegistros) { diasAbertos = new Set([datas[0]]); diasAbertosMes = mesRegistros; }
   for (const d of datas) {
     const bd = grupos[d] || [];
     const r = calcularDia(bd, cfg, d);
     const resumo = [];
-    if (r.banco) resumo.push(`banco ${fmtMin(r.banco)}`);
-    if (r.extra) resumo.push(`extra ${fmtMin(r.extra)}`);
-    if (r.debito) resumo.push(`débito -${hhmm(r.debito)}`);
-    const card = h('div', { class: 'card dia' },
-      h('h3', { text: formatarData(d) }),
-      resumo.length ? h('div', { class: 'linha2', text: resumo.join(' · ') }) : null);
-    for (const l of (lancPorDia[d] || [])) card.append(cartaoLancamento(l, justs));
-    for (const b of [...bd].sort((a, c) => idxSeq(a.tipo) - idxSeq(c.tipo))) card.append(await itemBatida(b, justs));
-    card.append(h('button', { class: 'btn sec', text: 'Gerar cartão do dia', onclick: () => abrirCartao(d) }));
+    if (r.banco) resumo.push(`Banco: ${fmtMin(r.banco)}`);
+    if (r.extra) resumo.push(`Extra: ${fmtMin(r.extra)}`);
+    if (r.debito) resumo.push(`Débito: -${hhmm(r.debito)}`);
+    const aberto = diasAbertos.has(d);
+    const seta = h('span', { class: 'dia-seta' }, icone(aberto ? 'cima' : 'baixo'));
+    const cab = h('button', { class: 'dia-cab', type: 'button', 'aria-expanded': String(aberto) },
+      h('span', { class: 'dia-ico' }, icone('calendario')),
+      h('div', { class: 'dia-tit' },
+        h('strong', { text: formatarData(d) }),
+        resumo.length ? h('div', { class: 'dia-res', text: resumo.join('  •  ') }) : null),
+      seta);
+    const corpo = h('div', { class: 'dia-corpo' });
+    const card = h('div', { class: 'card dia' + (aberto ? ' aberto' : '') }, cab, corpo);
+    cab.addEventListener('click', () => {
+      const abre = !card.classList.contains('aberto');
+      card.classList.toggle('aberto', abre);
+      cab.setAttribute('aria-expanded', String(abre));
+      seta.replaceChildren(icone(abre ? 'cima' : 'baixo'));
+      if (abre) diasAbertos.add(d); else diasAbertos.delete(d);
+    });
+    for (const l of (lancPorDia[d] || [])) corpo.append(cartaoLancamento(l, justs));
+    for (const b of [...bd].sort((a, c) => idxSeq(a.tipo) - idxSeq(c.tipo))) corpo.append(await itemBatida(b, justs));
+    corpo.append(h('button', { class: 'btn sec ico-btn', type: 'button', onclick: () => abrirCartao(d) }, icone('documento'), h('span', { text: 'Gerar cartão do dia' })));
     lista.append(card);
   }
 }
@@ -2197,8 +2294,8 @@ async function itemBatida(b, justs) {
     : h('div', { class: 'thumb', text: faltante ? 'não batida' : 'sem foto' });
   const tags = [];
   if (faltante) tags.push(h('span', { class: 'tag faltante', text: 'batida faltante' }));
-  if (b.tipo === 'entrada' && entradaAntecipada(b.hora)) tags.push(h('span', { class: 'tag faltante', text: 'entrada antecipada' }));
-  if (b.pendenteMotivo || b.pendenteMotivoEntrada) tags.push(h('span', { class: 'tag alerta', text: 'motivo pendente' }));
+  if (b.tipo === 'entrada' && entradaAntecipada(b.hora)) tags.push(h('span', { class: 'tag faltante' }, icone('alerta'), 'Entrada antecipada'));
+  if (b.pendenteMotivo || b.pendenteMotivoEntrada) tags.push(h('span', { class: 'tag alerta' }, icone('alerta'), 'Motivo pendente'));
   if (b.origem === 'manual') tags.push(h('span', { class: 'tag', text: 'manual' }));
   if (!blob && !faltante) tags.push(h('span', { class: 'tag alerta', text: 'sem foto' }));
   if (faltante && !blob) tags.push(h('span', { class: 'tag alerta', text: 'sem imagem' }));
@@ -2206,11 +2303,12 @@ async function itemBatida(b, justs) {
   return h('div', { class: faltante ? 'item faltante' : ((b.pendenteMotivo || b.pendenteMotivoEntrada) ? 'item pendente' : 'item'), onclick: () => abrirEdicao(b.id) },
     thumb,
     h('div', { class: 'info' },
-      h('div', { class: 'hora', text: `${hm(b.hora)}  ${nomeTipo(b.tipo)}` }),
+      h('div', { class: 'hora' }, h('span', { class: 'h-num', text: hm(b.hora) }), ' ', nomeTipo(b.tipo)),
       faltante ? h('div', { class: 'linha2', text: `Motivo: ${b.motivoFaltante}` }) : null,
       b.motivoSaida ? h('div', { class: 'linha2', text: `Motivo: ${b.motivoSaida}` }) : null,
       b.motivoEntrada ? h('div', { class: 'linha2', text: `Motivo: ${b.motivoEntrada}` }) : null,
-      h('div', { class: 'linha2' }, tags)));
+      h('div', { class: 'linha2' }, tags)),
+    b.tipo !== 'entrada' ? h('span', { class: 'item-ico' }, icone(b.tipo)) : null);
 }
 
 /* Edição com histórico */
@@ -2240,8 +2338,8 @@ async function abrirEdicao(id) {
     foto ? h('img', { class: 'previa', src: urlSheet(foto), alt: 'Foto da batida' })
          : h('div', { class: 'muted', text: 'Sem foto' }),
     h('div', { class: 'acoes' },
-      h('button', { class: 'btn sec', type: 'button', text: 'Tirar foto', onclick: () => pedirFoto(aoEscolherFoto) }),
-      h('button', { class: 'btn sec', type: 'button', text: 'Escolher da galeria', onclick: () => pedirGaleria(aoEscolherFoto) }),
+      h('button', { class: 'btn sec ico-btn', type: 'button', onclick: () => pedirFoto(aoEscolherFoto) }, icone('camera'), h('span', { text: 'Tirar foto' })),
+      h('button', { class: 'btn sec ico-btn', type: 'button', onclick: () => pedirGaleria(aoEscolherFoto) }, icone('galeria'), h('span', { text: 'Escolher da galeria' })),
       ...(b.origem === 'faltante' && foto ? [h('button', { class: 'btn perigo', type: 'button', text: 'Remover imagem', onclick: () => { foto = null; fotoMudou = true; desenharFoto(); } })] : []))
   );
   desenharFoto();
@@ -2312,21 +2410,30 @@ async function abrirEdicao(id) {
   selTipo.addEventListener('change', atualizarEntradaEd);
   inputHora.addEventListener('change', atualizarEntradaEd);
   atualizarEntradaEd();
-  abrirSheet(`${nomeTipo(b.tipo)} · ${formatarData(b.data)}`, h('div', {},
+  const justNomes = Object.fromEntries(justs.map(j => [j.id, j.nome]));
+  const lancsDoDia = (await listarStore('lancamentos')).filter(l => l.data === b.data);
+  abrirSheet(`${nomeTipo(b.tipo)} - ${formatarData(b.data)}`, h('div', {},
+    ...lancsDoDia.map(l => h('div', { class: 'decl-card', onclick: () => { fecharSheet(); abrirLancamento(l.id); } },
+      icone('documento'),
+      h('div', { class: 'info' },
+        h('strong', { text: justNomes[l.justificativaId] || 'Lançamento' }),
+        l.descricao ? h('div', { class: 'linha2', text: l.descricao }) : null,
+        h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` })),
+      icone('dir'))),
     areaFoto,
-    campo('Tipo', selTipo),
+    campoIco('etiqueta', 'Tipo', selTipo),
     blocoSaidaEd,
-    campo('Hora', inputHora),
+    campoIco('relogio', 'Hora', inputHora),
     blocoEntradaEd,
     ...(b.origem === 'faltante' ? [campo('Motivo da não batida', motivoEd)] : []),
-    campo('Justificativa', selJust),
-    campo('Observação', obs),
-    h('div', { class: 'muted', style: 'margin-top:12px' }, 'Histórico de alterações'),
+    campoIco('balanca', 'Justificativa', selJust),
+    campoIco('chat', 'Observação', obs),
+    h('div', { class: 'rot-hist' }, icone('historico'), 'Histórico de alterações'),
     hist,
     h('div', { class: 'acoes' },
       h('button', { class: 'btn perigo', text: 'Excluir', onclick: excluir }),
       h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarEdicao }))
-  ));
+  ), 'calendario');
 }
 
 /* ---------- Lançamentos ---------- */
@@ -3291,7 +3398,7 @@ async function verificarAlarmeRetorno() {
 /* ---------- Calendário e lançamentos em Registros (Etapa 15) ---------- */
 function cartaoLancamento(l, justs) {
   return h('div', { class: 'item lancamento', onclick: () => abrirLancamento(l.id) },
-    h('div', { class: 'thumb', text: 'lançamento' }),
+    h('div', { class: 'thumb lanc' }, icone('lancamento'), h('span', { text: 'Lançamento' })),
     h('div', { class: 'info' },
       h('div', { class: 'hora', text: justs[l.justificativaId] || 'Lançamento' }),
       l.descricao ? h('div', { class: 'linha2', text: l.descricao }) : null,
