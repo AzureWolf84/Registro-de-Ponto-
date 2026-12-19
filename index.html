@@ -340,15 +340,28 @@ const vigenteEm = (cfg, data) => {
   return v.find(x => x.vigenteDe <= data) || v[v.length - 1];
 };
 
-/* Dobras: até 60 min de diferença = banco; acima de 60 min = hora extra (valor inteiro).
-   Dia sem jornada prevista: todo o trabalho vira hora extra. */
-/* Banco negativo (Etapa 16): tolerância de 10 min só para atraso e saída antecipada */
+/* Regras de jornada:
+   - Entrada antecipada e saída tardia: os primeiros 60 min do excedente vão para o banco; o que passar de 60 min é hora extra.
+   - Trabalho no dia não credita além de 12 h: o excedente é retirado da hora extra e, se sobrar, do banco.
+   - Dia sem jornada prevista: todo o trabalho é hora extra, com o mesmo limite de 12 h.
+   - Atraso e saída antecipada: tolerância de 10 min; o restante é débito. Intervalo acima do previsto é débito.
+   - Jornada do dia: exceção datada (cfg.excecoes) tem prioridade sobre a versão vigente. */
 const TOLERANCIA_MIN = 10;
-const calcularDia = (batidas, cfg, data) => {
+const LIMITE_BANCO_DIARIO_MIN = 60;
+const LIMITE_TRABALHO_DIA_MIN = 720;
+const DESCANSO_MINIMO_MIN = 660;
+
+/* Jornada e intervalo que valem para um dia: exceção datada ou versão vigente */
+const jornadaDoDia = (cfg, data) => {
   const v = vigenteEm(cfg, data);
-  const jornada = v.dias[diaDaSemana(data)];
+  const ex = (cfg.excecoes || []).find(e => e.data === data);
+  return { intervaloMin: v.intervaloMin, jornada: ex ? ex.jornada : v.dias[diaDaSemana(data)] };
+};
+
+const calcularDia = (batidas, cfg, data) => {
+  const { intervaloMin, jornada } = jornadaDoDia(cfg, data);
   const p = Object.fromEntries(batidas.map(b => [b.tipo, b]));
-  const r = { data, prevista: !!jornada, completo: false, trabalhadoMin: 0, banco: 0, extra: 0, debito: 0, detalhes: [] };
+  const r = { data, prevista: !!jornada, completo: false, trabalhadoMin: 0, banco: 0, extra: 0, debito: 0, excessoJornadaMin: 0, detalhes: [] };
   if (!['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'].every(t => p[t])) return r;
   r.completo = true;
   r.trabalhadoMin = (minutos(p.saida_intervalo.hora) - minutos(p.entrada.hora))
@@ -356,25 +369,58 @@ const calcularDia = (batidas, cfg, data) => {
   if (!jornada) {
     r.extra = r.trabalhadoMin;
     r.detalhes.push('dia sem jornada prevista: tudo é hora extra');
-    return r;
+  } else {
+    const ini = minutos(jornada[0]);
+    const fim = minutos(jornada[1]);
+    [['entrada antecipada', ini - minutos(p.entrada.hora)], ['saída tardia', minutos(p.saida.hora) - fim]].forEach(([nome, dif]) => {
+      if (dif <= 0) return;
+      const banco = Math.min(dif, LIMITE_BANCO_DIARIO_MIN);
+      const extra = dif - banco;
+      r.banco += banco;
+      r.extra += extra;
+      r.detalhes.push(`${nome}: ${dif} min (${banco} min banco${extra ? `, ${extra} min hora extra` : ''})`);
+    });
+    /* Débitos */
+    const excedenteInt = (minutos(p.retorno_intervalo.hora) - minutos(p.saida_intervalo.hora)) - intervaloMin;
+    if (excedenteInt > 0) { r.debito += excedenteInt; r.detalhes.push(`intervalo excedido: ${excedenteInt} min descontados`); }
+    const atraso = minutos(p.entrada.hora) - ini;
+    if (atraso > TOLERANCIA_MIN) { r.debito += atraso - TOLERANCIA_MIN; r.detalhes.push(`atraso: ${atraso - TOLERANCIA_MIN} min descontados`); }
+    const saidaAntecipada = fim - minutos(p.saida.hora);
+    if (saidaAntecipada > TOLERANCIA_MIN) { r.debito += saidaAntecipada - TOLERANCIA_MIN; r.detalhes.push(`saída antecipada: ${saidaAntecipada - TOLERANCIA_MIN} min descontados`); }
   }
-  const ini = minutos(jornada[0]);
-  const fim = minutos(jornada[1]);
-  const antecipada = ini - minutos(p.entrada.hora);
-  const tardia = minutos(p.saida.hora) - fim;
-  [['entrada antecipada', antecipada], ['saída tardia', tardia]].forEach(([nome, dif]) => {
-    if (dif <= 0) return;
-    if (dif <= 60) { r.banco += dif; r.detalhes.push(`${nome}: ${dif} min para banco`); }
-    else { r.extra += dif; r.detalhes.push(`${nome}: ${dif} min são hora extra`); }
-  });
-  /* Débitos (Etapa 16) */
-  const excedenteInt = (minutos(p.retorno_intervalo.hora) - minutos(p.saida_intervalo.hora)) - v.intervaloMin;
-  if (excedenteInt > 0) { r.debito += excedenteInt; r.detalhes.push(`intervalo excedido: ${excedenteInt} min descontados`); }
-  const atraso = minutos(p.entrada.hora) - ini;
-  if (atraso > TOLERANCIA_MIN) { r.debito += atraso - TOLERANCIA_MIN; r.detalhes.push(`atraso: ${atraso - TOLERANCIA_MIN} min descontados`); }
-  const saidaAntecipada = fim - minutos(p.saida.hora);
-  if (saidaAntecipada > TOLERANCIA_MIN) { r.debito += saidaAntecipada - TOLERANCIA_MIN; r.detalhes.push(`saída antecipada: ${saidaAntecipada - TOLERANCIA_MIN} min descontados`); }
+  /* Teto de 12 h de trabalho no dia: o excedente não é creditado */
+  const excesso = Math.max(0, r.trabalhadoMin - LIMITE_TRABALHO_DIA_MIN);
+  if (excesso > 0) {
+    r.excessoJornadaMin = excesso;
+    const daExtra = Math.min(excesso, r.extra);
+    r.extra -= daExtra;
+    r.banco -= Math.min(excesso - daExtra, r.banco);
+    r.detalhes.push(`trabalho acima de 12 h: ${excesso} min não creditados`);
+  }
   return r;
+};
+
+/* Interjornada (art. 66 da CLT): descanso entre a última saída de um dia e a entrada do dia seguinte com batidas.
+   Retorna { [data]: { descansoMin } } para os dias cuja entrada teve menos de 11 h de descanso. */
+const absMin = (data, hms) => {
+  const [y, m, d] = data.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / 60000 + minutos(hms);
+};
+const marcarInterjornadas = batidas => {
+  const porDia = {};
+  batidas.forEach(b => { (porDia[b.data] ??= []).push(b); });
+  const out = {};
+  let saidaAnterior = null;
+  for (const d of Object.keys(porDia).sort()) {
+    const p = Object.fromEntries(porDia[d].map(b => [b.tipo, b]));
+    if (p.entrada && saidaAnterior !== null) {
+      const descansoMin = absMin(d, p.entrada.hora) - saidaAnterior;
+      if (descansoMin < DESCANSO_MINIMO_MIN) out[d] = { descansoMin };
+    }
+    if (p.saida) saidaAnterior = absMin(d, p.saida.hora);
+    else if (p.entrada) saidaAnterior = null;
+  }
+  return out;
 };
 
 const mesIndice = ym => { const [y, m] = ym.split('-').map(Number); return y * 12 + (m - 1); };
@@ -404,7 +450,8 @@ const calcularSaldoBanco = (creditos, compensacoes, prazoMeses, hojeYM, debitos 
   lotes.forEach(l => {
     if (l.restante > 0 && agora - mesIndice(l.ym) > prazoMeses) { expirados += l.restante; l.restante = 0; }
   });
-  const saldo = lotes.reduce((s, l) => s + l.restante, 0) - debitos.reduce((s, d) => s + d.min, 0);
+  /* Compensação maior que o disponível entra no total como saldo negativo */
+  const saldo = lotes.reduce((s, l) => s + l.restante, 0) - debitos.reduce((s, d) => s + d.min, 0) - naoAplicado;
   return { saldo, expirados, naoAplicado };
 };
 
@@ -431,13 +478,14 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
     trabalhadasMin: 0, bancoMes: 0, extraMes: 0, debitoMes: 0,
     diasPrevistos: 0, diasCompletos: 0, diasIncompletos: 0,
     atestados: 0, anexosAtestados: 0, declaracoes: 0, faltas: 0,
-    porJust: {}, alertas: []
+    porJust: {}, alertas: [], interjornadas: 0
   };
+  const interj = marcarInterjornadas(batidas);
   diasDoMes(ym).forEach(d => {
     if (d > hojeStr) return;
     const bd = porDia[d] || [];
     const calc = calcularDia(bd, cfg, d);
-    const jornada = vigenteEm(cfg, d).dias[diaDaSemana(d)];
+    const jornada = jornadaDoDia(cfg, d).jornada;
     const lancDia = lancMes.filter(l => l.data === d);
     if (jornada) p.diasPrevistos++;
     if (calc.completo) { p.diasCompletos++; p.trabalhadasMin += calc.trabalhadoMin; }
@@ -461,6 +509,14 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
     }
     if (bd.some(b => b.pendenteMotivoEntrada)) {
       p.alertas.push({ data: d, msg: 'Motivo de entrada antes das 07:50 pendente' });
+    }
+    if (interj[d]) {
+      p.interjornadas++;
+      p.alertas.push({ data: d, msg: `Interjornada: ${hhmm(interj[d].descansoMin)} de descanso (mínimo 11 h)` });
+    }
+    if (calc.excessoJornadaMin > 0) {
+      if (!interj[d]) p.interjornadas++;
+      p.alertas.push({ data: d, msg: `Interjornada: mais de 12 h trabalhadas (${hhmm(calc.excessoJornadaMin)} acima do limite, não creditados)` });
     }
     if (bd.some(pendenteImagemFaltante)) {
       p.alertas.push({ data: d, msg: 'Batida faltante sem imagem' });
@@ -591,8 +647,7 @@ const validarBackup = async textoArquivo => {
 
 /* Lembretes de batida (Etapa 6) */
 const horariosLembrete = (cfg, data) => {
-  const v = vigenteEm(cfg, data);
-  const j = v.dias[diaDaSemana(data)];
+  const j = jornadaDoDia(cfg, data).jornada;
   if (!j) return [];
   const ini = minutos(j[0]);
   const almoco = ini + Math.round((cfg.lembretes?.almocoAposHoras ?? 4) * 60);
@@ -774,9 +829,8 @@ const dadosGraficoMes = (ym, cfg, batidas, hojeStr) => {
   const dias = [], saldo = [];
   let acumulado = 0;
   diasDoMes(ym).forEach(d => {
-    const v = vigenteEm(cfg, d);
-    const jornada = v.dias[diaDaSemana(d)];
-    const previstoMin = jornada ? (minutos(jornada[1]) - minutos(jornada[0]) - v.intervaloMin) : 0;
+    const { intervaloMin, jornada } = jornadaDoDia(cfg, d);
+    const previstoMin = jornada ? (minutos(jornada[1]) - minutos(jornada[0]) - intervaloMin) : 0;
     const passado = d <= hojeStr;
     const calc = passado ? calcularDia(porDia[d] || [], cfg, d) : null;
     const trabalhadoMin = calc && calc.completo ? calc.trabalhadoMin : 0;
@@ -968,7 +1022,7 @@ const montarDadosCartao = (dia, cfg, batidas, lancs, justs) => {
     dia,
     completo: !!r.completo,
     trabalhadoMin: r.completo ? r.trabalhadoMin : 0,
-    previstoMin: (() => { const v = vigenteEm(cfg, dia); const j = v.dias[diaDaSemana(dia)]; return j ? minutos(j[1]) - minutos(j[0]) - v.intervaloMin : 0; })(),
+    previstoMin: (() => { const { intervaloMin, jornada: j } = jornadaDoDia(cfg, dia); return j ? minutos(j[1]) - minutos(j[0]) - intervaloMin : 0; })(),
     batidas: bd.map(b => ({ id: b.id, hora: b.hora.slice(0, 5), tipo: NOMES_TIPO_CARTAO[b.tipo] || b.tipo, justificativa: b.justificativaId ? nomeJust(b.justificativaId) : '', temFoto: !!b.temFoto, faltante: b.origem === 'faltante' })),
     totais: {
       trabalhado: r.completo ? fmtHM(r.trabalhadoMin) : '—',
@@ -1049,9 +1103,8 @@ const formatarData = iso => {
   return capInicio(new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }));
 };
 const previstoHoje = cfg => {
-  const v = vigenteEm(cfg, hoje());
-  const j = v.dias[new Date().getDay()];
-  return j ? `Previsto hoje: ${j[0]} às ${j[1]} · intervalo de ${v.intervaloMin} min` : 'Hoje não há jornada prevista';
+  const { intervaloMin, jornada: j } = jornadaDoDia(cfg, hoje());
+  return j ? `Previsto hoje: ${j[0]} às ${j[1]} · intervalo de ${intervaloMin} min` : 'Hoje não há jornada prevista';
 };
 const mostrarErro = msg => { document.getElementById('erro').textContent = msg; };
 
@@ -1107,7 +1160,7 @@ function pedirFoto(cb, aoCapturar) { abrirCamera(cb, aoCapturar); }
 let db;
 function abrirDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('ponto-db', 4);
+    const r = indexedDB.open('ponto-db', 5);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('batidas')) {
@@ -1127,6 +1180,9 @@ function abrirDB() {
       }
       if (!d.objectStoreNames.contains('fotos')) {
         d.createObjectStore('fotos', { keyPath: 'id' });
+      }
+      if (!d.objectStoreNames.contains('snapshots')) {
+        d.createObjectStore('snapshots', { keyPath: 'id' }).createIndex('em', 'em');
       }
       /* Migração: mover fotos que estavam dentro das batidas para a loja 'fotos' */
       const fotosStore = r.transaction.objectStore('fotos');
@@ -1557,10 +1613,10 @@ async function gerarCartao(dia, formato) {
   if (formato === 'pdf') {
     const jpeg = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
     const bytes = gerarPdfJpeg(new Uint8Array(await jpeg.arrayBuffer()), canvas.width, canvas.height);
-    return baixar(`cartao-${dia}.pdf`, bytes, 'application/pdf');
+    return { blob: new Blob([bytes], { type: 'application/pdf' }), nome: `cartao-${dia}.pdf`, tipo: 'application/pdf' };
   }
   const png = await new Promise(r => canvas.toBlob(r, 'image/png'));
-  return baixar(`cartao-${dia}.png`, new Uint8Array(await png.arrayBuffer()), 'image/png');
+  return { blob: png, nome: `cartao-${dia}.png`, tipo: 'image/png' };
 }
 function abrirCartao(dia) {
   let formato = 'png';
@@ -1569,13 +1625,47 @@ function abrirCartao(dia) {
     r.addEventListener('change', () => { formato = valor; });
     return h('label', { class: 'switch-linha' }, h('strong', { text: rotulo }), r);
   };
+  /* Tela com o cartão pronto: o botão Compartilhar sempre funciona, porque nasce de um toque do usuário */
+  const mostrarPronto = (arquivo, blob, nome, tipo) => {
+    const compartilhar = async () => {
+      erroSheet('');
+      try {
+        await navigator.share({ files: [arquivo], title: nome });
+        fecharSheet();
+      } catch (err) {
+        if (err.name !== 'AbortError') erroSheet('Não foi possível compartilhar. Tente de novo ou baixe o arquivo.');
+      }
+    };
+    abrirSheet(`Cartão de ${formatarData(dia)}`, h('div', {},
+      h('div', { class: 'muted', text: 'Cartão pronto. Escolha o WhatsApp ou outro app para enviar.' }),
+      h('div', { class: 'acoes' },
+        h('button', { class: 'btn prim', text: 'Compartilhar', onclick: compartilhar }),
+        h('button', { class: 'btn sec', text: 'Baixar arquivo', onclick: () => baixar(nome, blob, tipo) }))));
+  };
   const gerar = async () => {
     erroSheet('');
+    let cartao;
     try {
-      const ok = await gerarCartao(dia, formato);
-      if (ok !== false) fecharSheet();
+      cartao = await gerarCartao(dia, formato);
     } catch (err) {
       erroSheet('Não foi possível gerar o cartão. Tente novamente.');
+      return;
+    }
+    const { blob, nome, tipo } = cartao;
+    const arquivo = new File([blob], nome, { type: tipo });
+    /* Sem suporte a compartilhar arquivos: mantém o download de antes */
+    if (!(navigator.canShare && navigator.canShare({ files: [arquivo] }))) {
+      await baixar(nome, blob, tipo);
+      fecharSheet();
+      return;
+    }
+    mostrarPronto(arquivo, blob, nome, tipo);
+    /* Abre a folha de compartilhar logo após gerar. Se o navegador recusar (exige toque recente), o botão acima fica disponível */
+    try {
+      await navigator.share({ files: [arquivo], title: nome });
+      fecharSheet();
+    } catch (err) {
+      /* cancelado ou recusado: a tela continua aberta com o botão */
     }
   };
   abrirSheet(`Cartão de ${formatarData(dia)}`, h('div', {},
@@ -1653,6 +1743,7 @@ async function abrirConfiguracoes() {
     const nova = { vigenteDe: vig.value, intervaloMin: im, dias };
     const versoes = cfg.versoes.filter(v => v.vigenteDe !== nova.vigenteDe).concat(nova);
     desbloquearAudio();
+    await criarCopia('antes de alterar jornada');
     await salvar('config', {
       ...cfg, versoes, prazoBancoMeses: pm,
       lembretes: cfg.lembretes, alarmeRetorno: cfg.alarmeRetorno
@@ -1662,13 +1753,55 @@ async function abrirConfiguracoes() {
     await renderInicio();
   };
 
+  /* Jornada específica de uma data (ex.: dia em que o horário mudou mas o trabalho seguiu o horário antigo) */
+  const exData = h('input', { type: 'date' });
+  const exSem = h('input', { type: 'checkbox' });
+  const exIni = h('input', { type: 'time', value: '08:00' });
+  const exFim = h('input', { type: 'time', value: '18:00' });
+  const salvarExcecao = async () => {
+    erroSheet('');
+    if (!exData.value) return erroSheet('Escolha a data da exceção.');
+    let jornada = null;
+    if (!exSem.checked) {
+      if (!exIni.value || !exFim.value || exIni.value >= exFim.value) return erroSheet('Na exceção, a saída deve ser depois da entrada.');
+      jornada = [exIni.value, exFim.value];
+    }
+    await criarCopia('antes de alterar jornada de um dia');
+    const atual = await obterConfig();
+    const excecoes = (atual.excecoes || []).filter(e => e.data !== exData.value).concat({ data: exData.value, jornada });
+    await salvar('config', { ...atual, excecoes });
+    await auditar('editou', 'configuracao', 'principal', `exceção de jornada em ${exData.value}: ${jornada ? jornada.join(' às ') : 'sem jornada'}`);
+    await abrirConfiguracoes();
+    await renderInicio();
+  };
+  const removerExcecao = async data => {
+    await criarCopia('antes de alterar jornada de um dia');
+    const atual = await obterConfig();
+    await salvar('config', { ...atual, excecoes: (atual.excecoes || []).filter(e => e.data !== data) });
+    await auditar('editou', 'configuracao', 'principal', `exceção de jornada removida: ${data}`);
+    await abrirConfiguracoes();
+    await renderInicio();
+  };
+  const excecoesLista = [...(cfg.excecoes || [])].sort((a, b) => (a.data < b.data ? 1 : -1)).map(e =>
+    h('div', { class: 'muted' },
+      `${formatarData(e.data)}: ${e.jornada ? e.jornada.join(' às ') : 'sem jornada'} `,
+      h('button', { class: 'btn sec', text: 'Remover', onclick: () => removerExcecao(e.data) })));
+
   abrirSheet('Jornada e banco de horas', h('div', {},
     h('div', { class: 'muted', text: 'Marque os dias de trabalho e os horários. A mudança vale a partir da data de vigência, sem alterar dias anteriores.' }),
     ...linhas.map(r => r.el),
     campo('Intervalo de almoço (min)', interv),
     campo('Vigente a partir de', vig),
     campo('Prazo para compensar o banco (meses)', prazo),
-    h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarCfg }))
+    h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarCfg })),
+    h('h3', { text: 'Jornada de um dia específico' }),
+    h('div', { class: 'muted', text: 'Use para uma data em que a jornada foi outra. Tem prioridade sobre a jornada vigente e recalcula esse dia.' }),
+    campo('Data', exData),
+    h('label', {}, exSem, ' Sem jornada nesse dia'),
+    campo('Entrada', exIni),
+    campo('Saída', exFim),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn sec', text: 'Salvar exceção', onclick: salvarExcecao })),
+    ...excecoesLista
   ));
 }
 
@@ -1874,6 +2007,7 @@ async function abrirEdicao(id) {
 
   const excluir = async () => {
     if (!confirm('Excluir esta batida? A exclusão fica registrada no histórico.')) return;
+    await criarCopia('antes de excluir batida');
     await remover('batidas', b.id);
     await remover('fotos', b.id);
     await atualizarPendenteSaida(b.data);
@@ -2090,6 +2224,69 @@ const dataUrlParaBlob = url => {
   return new Blob([arr], { type: mime });
 };
 
+/* ---------- Cópias automáticas no aparelho ----------
+   Guardam batidas, justificativas, lançamentos (sem anexos), configuração e histórico.
+   Fotos e anexos continuam no aparelho e não entram nas cópias.
+   Ficam neste aparelho: a proteção contra perda do aparelho é o backup .json exportado. */
+const LIMITE_COPIAS = 10;
+const diaLocalDe = iso => { const x = new Date(iso); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+const criarCopia = async motivo => {
+  const dados = {
+    batidas: await todasBatidas(),
+    justificativas: await listarStore('justificativas'),
+    lancamentos: (await listarStore('lancamentos')).map(l => ({ ...l, anexos: l.anexos.map(a => ({ nome: a.nome, mime: a.mime })) })),
+    auditoria: await listarStore('auditoria'),
+    config: await obterConfig()
+  };
+  const copia = {
+    id: gerarId('copia'), em: new Date().toISOString(), motivo,
+    contagens: Object.fromEntries(COLECOES.map(c => [c, dados[c].length])),
+    dados
+  };
+  await salvar('snapshots', copia);
+  const todas = (await listarStore('snapshots')).sort((a, b) => (a.em < b.em ? 1 : -1));
+  for (const antiga of todas.slice(LIMITE_COPIAS)) await remover('snapshots', antiga.id);
+  return copia;
+};
+const garantirCopiaDiaria = async () => {
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  if (!(await todasBatidas()).length) return;
+  const ultima = (await listarStore('snapshots')).sort((a, b) => (a.em < b.em ? 1 : -1))[0];
+  if (ultima && diaLocalDe(ultima.em) === hoje()) return;
+  await criarCopia('diária');
+};
+const restaurarCopia = async id => {
+  const copia = await pedido(store('snapshots').get(id));
+  if (!copia) return erroSheet('Cópia não encontrada.');
+  const quando = new Date(copia.em).toLocaleString('pt-BR');
+  if (!confirm(`Restaurar os registros da cópia de ${quando}? Os dados atuais de batidas, justificativas, lançamentos e configuração serão substituídos. O histórico de alterações é mantido. Fotos e anexos só voltam se o registro ainda existir.`)) return;
+  await criarCopia('antes de restaurar');
+  const atuais = Object.fromEntries((await listarStore('lancamentos')).map(l => [l.id, l]));
+  const fotosAtuais = new Set((await listarStore('fotos')).map(f => f.id));
+  const d = copia.dados;
+  let anexosPerdidos = 0;
+  const nomes = ['batidas', 'justificativas', 'lancamentos', 'config'];
+  const tx = db.transaction(nomes, 'readwrite');
+  nomes.forEach(n => tx.objectStore(n).clear());
+  d.batidas.forEach(b => tx.objectStore('batidas').put({ ...b, temFoto: !!b.temFoto && fotosAtuais.has(b.id) }));
+  d.justificativas.forEach(j => tx.objectStore('justificativas').put(j));
+  d.lancamentos.forEach(l => {
+    const atual = atuais[l.id];
+    if (!atual) anexosPerdidos += l.anexos.length;
+    tx.objectStore('lancamentos').put({ ...l, anexos: atual ? atual.anexos : [] });
+  });
+  tx.objectStore('config').put(d.config);
+  await new Promise((res, rej) => {
+    tx.oncomplete = res;
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error || new Error('restauração cancelada'));
+  });
+  await auditar('restaurou', 'copia', 'sistema', `cópia de ${quando}`);
+  fecharSheet();
+  await renderInicio();
+  mostrarErro(anexosPerdidos ? `Cópia restaurada. ${anexosPerdidos} anexo(s) de lançamentos apagados não voltam.` : 'Cópia restaurada.');
+};
+
 async function exportarBackup() {
   mostrarErro('');
   const cfg = await obterConfig();
@@ -2139,6 +2336,7 @@ async function importarBackup(arquivo) {
     ...l,
     anexos: l.anexos.map(a => ({ nome: a.nome, mime: a.mime, blob: dataUrlParaBlob(a.dados) }))
   }));
+  await criarCopia('antes de importar backup');
   const nomes = ['batidas', 'fotos', 'justificativas', 'lancamentos', 'auditoria', 'config'];
   const tx = db.transaction(nomes, 'readwrite');
   nomes.forEach(n => tx.objectStore(n).clear());
@@ -2257,6 +2455,7 @@ async function abrirRelatorios() {
     if (f) await importarBackup(f);
   });
   const lembrete = h('input', { type: 'number', min: '1', value: String(cfg.lembreteBackupDias ?? 30) });
+  const copias = (await listarStore('snapshots')).sort((a, b) => (a.em < b.em ? 1 : -1));
 
   abrirSheet('Relatórios e backup', h('div', {},
     h('h3', { text: 'Relatório mensal' }),
@@ -2272,6 +2471,12 @@ async function abrirRelatorios() {
     h('div', { class: 'muted', text: 'O backup inclui batidas, fotos, lançamentos, anexos, justificativas, configuração e histórico. A importação substitui os dados atuais.' }),
     h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Exportar backup (.json)', onclick: exportarBackup })),
     campo('Importar backup (.json)', arq),
+    h('h3', { text: 'Cópias automáticas no aparelho' }),
+    h('div', { class: 'muted', text: 'Criadas todo dia e antes de excluir batida, importar backup ou alterar jornada. Ficam neste aparelho; para proteger contra perda do aparelho, exporte o .json.' }),
+    ...(copias.length ? copias : []).map(c => h('div', { class: 'muted' },
+      `${new Date(c.em).toLocaleString('pt-BR')} · ${c.motivo} · ${c.contagens.batidas} batidas · ${c.contagens.lancamentos} lançamentos `,
+      h('button', { class: 'btn sec', text: 'Restaurar', onclick: () => restaurarCopia(c.id) }))),
+    ...(copias.length ? [] : [h('div', { class: 'muted', text: 'Nenhuma cópia automática ainda.' })]),
     campo('Lembrar de fazer backup a cada (dias)', lembrete),
     h('div', { class: 'acoes' },
       h('button', { class: 'btn sec', text: 'Salvar lembrete', onclick: async () => {
@@ -2698,7 +2903,7 @@ async function verificarAlarmeRetorno() {
     const batidas = await batidasDoDia(dia);
     const temLancamento = (await listarStore('lancamentos')).some(l => l.data === dia);
     const jaTocou = cfg.alarmeRetornoDia?.dia === dia && cfg.alarmeRetornoDia.tocou;
-    const intervaloMin = vigenteEm(cfg, dia).intervaloMin;
+    const intervaloMin = jornadaDoDia(cfg, dia).intervaloMin;
     if (!deveAlarmarRetorno(batidas, intervaloMin, minutos(agoraHora()), jaTocou, temLancamento)) return;
     await salvar('config', { ...cfg, alarmeRetornoDia: { dia, tocou: true } });
     tocarAlarme();
@@ -2855,6 +3060,7 @@ document.getElementById('camera').addEventListener('change', async e => {
   });
   window.addEventListener('resize', () => { if (camStream) posicionarMoldura(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) fecharCamera(); });
+  await garantirCopiaDiaria().catch(() => {});
   await renderInicio();
   setInterval(() => { if (!document.getElementById('t-inicio').hidden) renderInicio(); }, 60000);
   verificarMigracao();
