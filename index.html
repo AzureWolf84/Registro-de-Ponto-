@@ -265,7 +265,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .acoes .ico-btn{font-size:min(15px,3.8vw);white-space:nowrap;gap:8px}
 .acoes .ico-btn .ico{width:22px;height:22px}
 .sheet-topo strong{font-size:min(21px,5vw)}
-#btnFaltante{margin-top:0;margin-bottom:14px;border-radius:22px;background:var(--grad-sec);color:#fff;border-color:rgba(120,200,255,.9);box-shadow:var(--brilho),inset 0 1px 0 rgba(255,255,255,.3)}
+#btnNovoLanc,#btnFaltante{margin-top:0;margin-bottom:14px;border-radius:22px;background:var(--grad-sec);color:#fff;border-color:rgba(120,200,255,.9);box-shadow:var(--brilho),inset 0 1px 0 rgba(255,255,255,.3)}
 .card.dia{padding:0;overflow:hidden}
 .dia-cab{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;background:none;color:inherit;font-family:inherit;text-align:left;cursor:pointer}
 .dia-ico{flex:none;width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:var(--grad-sec);border:1.5px solid rgba(120,200,255,.9);box-shadow:var(--brilho)}
@@ -303,6 +303,38 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .decl-card{display:flex;align-items:center;gap:12px;padding:12px;margin-top:10px;border-radius:18px;border:1.5px solid rgba(120,200,255,.85);background:var(--grad-painel);box-shadow:var(--brilho);cursor:pointer}
 .decl-card > .ico:first-child{width:40px;height:40px;color:#59a8ff}
 .decl-card > .ico:last-child{width:26px;height:26px}
+
+/* ---------- Lançamentos e Justificativas (etapa 7) ---------- */
+#btnNovoLanc{margin-top:0}
+.lanc-card{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:14px 10px 14px 12px;border-radius:22px;border:2px solid rgba(100,190,255,.85);background:linear-gradient(180deg,rgba(10,40,130,.8),rgba(3,13,46,.88));box-shadow:var(--brilho),inset 0 1px 0 rgba(255,255,255,.12);cursor:pointer}
+.lanc-data{flex:none;width:min(54px,15vw);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 0 5px;border-radius:10px;border:2px solid #dbe9ff;background:rgba(4,14,48,.7);line-height:1}
+.lanc-data strong{font-size:min(22px,6vw);font-weight:800}
+.lanc-data span{font-size:min(12px,3.3vw);font-weight:800;margin-top:3px;color:#cfe3ff}
+.lanc-corpo{flex:1;min-width:0;border-left:2px solid #35c6ff;padding-left:12px}
+.lanc-tit{font-size:min(20px,5.2vw);font-weight:800}
+.lanc-just{font-size:min(17px,4.5vw);font-weight:700;color:#35d6ff;margin-top:1px}
+.lanc-just.banco{color:#ffd84a}
+.lanc-desc{font-size:min(15.5px,4vw);color:#eef4ff;margin-top:3px;overflow-wrap:anywhere}
+.lanc-anexo{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:min(15px,3.9vw);color:#dbe7ff}
+.lanc-anexo .ico{width:20px;height:20px}
+.lanc-seta{flex:none;display:flex;color:#fff}
+.lanc-seta .ico{width:28px;height:28px}
+.nova-just{padding:14px}
+.nova-just .sec-h{margin-bottom:8px}
+.nova-just .linha input{flex:1 1 0;min-width:0;margin-top:0}
+.nova-just .linha .btn{display:flex;align-items:center;gap:6px;flex:none;width:auto;margin-top:0;padding:13px 14px;font-size:min(17px,4.4vw)}
+.nova-just .linha .btn .ico{width:22px;height:22px}
+.sec-just{padding:12px}
+.sec-just .sec-h{margin-bottom:10px}
+.just-row{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 8px 8px 10px;border-radius:18px;border:1.5px solid rgba(100,190,255,.7);background:rgba(4,16,60,.7);box-shadow:var(--brilho)}
+.just-ico{flex:none;width:38px;display:flex;justify-content:center;color:#e8f1ff}
+.just-ico.amarelo{color:#ffd84a}
+.just-ico .ico{width:32px;height:32px}
+.just-row textarea{flex:1 1 0;min-width:0;min-height:0;height:auto;field-sizing:content;align-self:center;margin:0;padding:6px 4px;border:0;background:transparent;box-shadow:none;resize:none;overflow:hidden;font-size:min(17px,4.5vw);line-height:1.25;font-weight:800;color:#fff}
+.just-row textarea:focus{background:rgba(255,255,255,.08);border-radius:8px}
+.pill{flex:none;padding:6px 14px;border-radius:999px;border:1.5px solid rgba(160,215,255,.9);font-size:min(15px,3.9vw);font-weight:800;color:#fff;background:var(--grad-sec);box-shadow:var(--brilho)}
+.pill.uso{background:linear-gradient(180deg,#ff5a5a,#c81d2c);border-color:#ff9a9a;box-shadow:0 0 10px rgba(255,70,70,.5)}
+.just-row .btn.perigo{margin:0;padding:8px 12px;font-size:15px}
 
 /* ---------- Alarmes (etapa 6) ---------- */
 .sec-card label.switch-linha{display:flex;align-items:flex-start;gap:12px;padding:12px 0;margin-top:0;font-size:16px;color:var(--ink)}
@@ -501,16 +533,16 @@ th{color:var(--muted);font-weight:600}
   </section>
 
   <section id="t-lancamentos" hidden>
-    <button class="btn prim" id="btnNovoLanc">+ Novo lançamento</button>
+    <button class="btn prim ico-btn" id="btnNovoLanc" type="button"><span class="ico" data-ico="mais"></span><span>Novo lançamento</span></button>
     <div id="lista-lanc" style="margin-top:14px"></div>
   </section>
 
   <section id="t-justificativas" hidden>
-    <div class="card">
-      <label for="novaJust">Nova justificativa</label>
+    <div class="card nova-just">
+      <label for="novaJust" class="sec-h"><span class="ico" data-ico="editar"></span>Nova justificativa</label>
       <div class="linha">
         <input id="novaJust" placeholder="Ex.: Consulta odontológica">
-        <button class="btn prim auto" id="btnAddJust">Adicionar</button>
+        <button class="btn amarelo auto ico-btn" id="btnAddJust" type="button"><span class="ico" data-ico="mais"></span><span>Adicionar</span></button>
       </div>
       <div class="erro" id="erroJust"></div>
     </div>
@@ -1584,6 +1616,11 @@ async function renderInicio() {
 
 /* Ícones do Início (SVG estático, sem texto do usuário) */
 const ICONES = {
+  editar: '<svg viewBox="0 0 24 24"><path d="M12 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2v-6"/><path d="M18.500 3.500a2 2 0 013 3L12 16l-4 1 1-4z"/></svg>',
+  clipe: '<svg viewBox="0 0 24 24"><path d="M20 11.500l-8 8a5 5 0 01-7-7l8.500-8.500a3.500 3.500 0 015 5L10 17.500a2 2 0 01-3-3l7.500-7.500"/></svg>',
+  estetoscopio: '<svg viewBox="0 0 24 24"><path d="M6 3v6a4 4 0 008 0V3M4 3h4M12 3h4"/><path d="M10 13v2a5 5 0 0010 0v-2"/><circle cx="20" cy="11" r="2"/></svg>',
+  maleta: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.500"/><path d="M9 7V5a1.500 1.500 0 011.500-1.500h3A1.500 1.500 0 0115 5v2M3 13h18M11 13v2h2v-2"/></svg>',
+  triangulo: '<svg viewBox="0 0 24 24"><path d="M12 3.500l9.500 16.500h-19z"/><path d="M12 10v5M12 17.500v.5"/></svg>',
   info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500"/><path d="M12 11v6M12 7.500v.5"/></svg>',
   volume: '<svg viewBox="0 0 24 24"><path d="M4 9.500h3.500L12 6v12l-4.500-3.500H4zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/></svg>',
   olho: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/><path d="M8 10c1-1.8 2.4-2.6 4-2.6s3 .8 4 2.6c-1 1.8-2.400 2.6-4 2.6S9 11.800 8 10z"/><circle cx="12" cy="10" r="1"/></svg>',
@@ -2497,12 +2534,16 @@ async function renderLancamentos() {
     lista.append(h('div', { class: 'card vazio', text: 'Nenhum lançamento. Use o botão acima para registrar ausência, atestado, declaração ou compensação de banco.' }));
     return;
   }
-  lanc.forEach(l => lista.append(h('div', { class: 'card clicavel', onclick: () => abrirLancamento(l.id) },
-    h('div', { class: 'hora', text: formatarData(l.data) }),
-    h('div', { class: 'linha2', text: justs[l.justificativaId] || 'Justificativa' }),
-    l.minutosCompensados ? h('div', { class: 'linha2', text: `Compensado: ${hhmm(l.minutosCompensados)}` }) : null,
-    l.descricao ? h('div', { class: 'muted', text: l.descricao }) : null,
-    h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` }))));
+  const MES3 = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+  lanc.forEach(l => lista.append(h('div', { class: 'lanc-card', role: 'button', tabindex: '0', onclick: () => abrirLancamento(l.id) },
+    h('div', { class: 'lanc-data' }, h('strong', { text: l.data.slice(8) }), h('span', { text: MES3[Number(l.data.slice(5, 7)) - 1] })),
+    h('div', { class: 'lanc-corpo' },
+      h('div', { class: 'lanc-tit', text: formatarData(l.data) }),
+      h('div', { class: 'lanc-just' + (l.justificativaId === 'just-banco' ? ' banco' : ''), text: justs[l.justificativaId] || 'Justificativa' }),
+      l.minutosCompensados ? h('div', { class: 'lanc-desc', text: `Compensado: ${hhmm(l.minutosCompensados)}` }) : null,
+      l.descricao ? h('div', { class: 'lanc-desc', text: l.descricao }) : null,
+      h('div', { class: 'lanc-anexo' }, icone('clipe'), `${l.anexos.length} anexo(s)`)),
+    h('span', { class: 'lanc-seta' }, icone('dir')))));
 }
 
 async function abrirNovoLancamento() {
@@ -2599,8 +2640,18 @@ async function renderJustificativas() {
   const lanc = await listarStore('lancamentos');
   const emUso = id => batidas.some(b => b.justificativaId === id) || lanc.some(l => l.justificativaId === id);
 
-  lista.replaceChildren(...justs.map(j => {
-    const input = h('input', { value: j.nome, onchange: async e => {
+  const ajustarAltura = t => { t.style.height = 'auto'; if (t.scrollHeight > 0) t.style.height = t.scrollHeight + 'px'; };
+  const icoJust = n => {
+    const t = n.toLowerCase();
+    if (t.includes('atestado')) return ['estetoscopio', ''];
+    if (t.includes('aus') || t.includes('falta')) return ['triangulo', 'amarelo'];
+    if (t.includes('banco')) return ['moedas', 'amarelo'];
+    if (t.includes('declara')) return ['calendario', ''];
+    if (t.includes('dobra')) return ['maleta', ''];
+    return ['documento', ''];
+  };
+  const linhas = justs.map(j => {
+    const input = h('textarea', { rows: '1', value: j.nome, spellcheck: 'false', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, oninput: e => ajustarAltura(e.target), onchange: async e => {
       const novo = e.target.value.trim();
       const erro = document.getElementById('erroJust');
       erro.textContent = '';
@@ -2615,16 +2666,21 @@ async function renderJustificativas() {
       await renderJustificativas();
     } });
     const acao = j.padrao
-      ? h('span', { class: 'tag', text: 'padrão' })
-      : h('button', { class: 'btn perigo auto', text: emUso(j.id) ? 'em uso' : 'Excluir',
-          disabled: emUso(j.id), onclick: async () => {
+      ? h('span', { class: 'pill padrao', text: 'Padrão' })
+      : emUso(j.id) ? h('span', { class: 'pill uso', text: 'Em uso' })
+      : h('button', { class: 'btn perigo auto', text: 'Excluir',
+          onclick: async () => {
             if (!confirm(`Excluir "${j.nome}"?`)) return;
             await remover('justificativas', j.id);
             await auditar('excluiu', 'justificativa', j.id, j.nome);
             await renderJustificativas();
           } });
-    return h('div', { class: 'card linha' }, input, acao);
-  }));
+    const [ico, cor] = icoJust(j.nome);
+    return h('div', { class: 'just-row' }, h('span', { class: 'just-ico ' + cor }, icone(ico)), input, acao);
+  });
+  lista.replaceChildren(h('div', { class: 'card sec-just' },
+    h('h3', { class: 'sec-h' }, icone('lancamento'), 'Minhas justificativas'), ...linhas));
+  requestAnimationFrame(() => lista.querySelectorAll('.just-row textarea').forEach(ajustarAltura));
 }
 
 document.getElementById('btnAddJust').addEventListener('click', async () => {
