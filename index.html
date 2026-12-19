@@ -142,18 +142,18 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 /* ---------- Início ---------- */
 .ico{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:26px;height:26px;line-height:0}
 .ico svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.hero{position:relative;overflow:hidden;padding:18px 14px 16px;min-height:150px}
+.hero{--rel:min(148px,34vw);--col:calc(100vw - 64px - var(--rel));position:relative;overflow:hidden;padding:18px 14px 16px;min-height:150px}
 .hero-foto{position:absolute;top:0;right:0;bottom:0;width:60%;background:linear-gradient(180deg,rgba(3,13,46,.5),rgba(3,13,46,.78)),url('porto-inicio.webp') 70% 30%/cover no-repeat;pointer-events:none;
   -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 55%),linear-gradient(180deg,#000 70%,transparent 100%);-webkit-mask-composite:source-in;
   mask-image:linear-gradient(90deg,transparent 0%,#000 55%),linear-gradient(180deg,#000 70%,transparent 100%);mask-composite:intersect}
 .hero > *:not(.hero-foto){position:relative}
 .hero:not(.concluido){background:none;border-color:transparent;border-radius:0;box-shadow:none;padding:8px 26px 16px 26px;margin-left:-12px;margin-right:-12px}
-.relogio-analogico{position:absolute!important;left:6px;top:14px;width:148px;height:148px;filter:drop-shadow(0 0 12px rgba(63,160,255,.9));pointer-events:none}
+.relogio-analogico{position:absolute!important;left:6px;top:14px;width:var(--rel);height:var(--rel);filter:drop-shadow(0 0 12px rgba(63,160,255,.9));pointer-events:none}
 .hero.concluido .relogio-analogico{display:none}
-.hero-texto{display:block;padding-left:150px;min-height:176px}
+.hero-texto{display:block;padding-left:calc(var(--rel) + 6px);min-height:176px}
 .hero.concluido .hero-texto{padding-left:4px;min-height:0}
-.relogio{font-size:46px;font-weight:800;text-align:left;font-variant-numeric:tabular-nums;letter-spacing:.5px;line-height:1.1;text-shadow:0 2px 10px rgba(0,0,0,.65),0 0 18px rgba(63,160,255,.4)}
-.data{display:flex;align-items:center;gap:8px;color:#f0f5ff;font-size:14.5px;white-space:nowrap;margin-top:6px;text-shadow:0 1px 6px rgba(0,0,0,.8);padding-bottom:12px;border-bottom:1.5px solid rgba(63,160,255,.7);box-shadow:0 8px 12px -10px rgba(63,160,255,.9)}
+.relogio{font-size:min(46px,calc(var(--col) / 4.4));white-space:nowrap;font-weight:800;text-align:left;font-variant-numeric:tabular-nums;letter-spacing:.5px;line-height:1.1;text-shadow:0 2px 10px rgba(0,0,0,.65),0 0 18px rgba(63,160,255,.4)}
+.data{display:flex;align-items:center;gap:8px;color:#f0f5ff;font-size:min(14.5px,calc(var(--col) / 17));white-space:nowrap;margin-top:6px;text-shadow:0 1px 6px rgba(0,0,0,.8);padding-bottom:12px;border-bottom:1.5px solid rgba(63,160,255,.7);box-shadow:0 8px 12px -10px rgba(63,160,255,.9)}
 .data .ico{width:24px;height:24px;color:#cfe3ff}
 .proxima{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 14px;text-shadow:0 1px 6px rgba(0,0,0,.9),0 0 14px rgba(0,0,0,.7)}
 .proxima-icone{display:inline-flex;width:46px;height:46px;flex-shrink:0}
