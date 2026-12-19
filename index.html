@@ -323,19 +323,24 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .sec-card .btn.ico-btn{margin-top:14px}
 .sec-card input{margin-top:6px}
 
-/* ---------- Calendário (base; refinado na etapa própria) ---------- */
-.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.cal-sem{text-align:center;font-size:13px;font-weight:700;color:#fff;padding:4px 0}
-.cal-cell{background:var(--grad-painel);border:1px solid rgba(86,160,255,.6);border-radius:12px;padding:6px 0;min-height:50px;cursor:pointer;font-family:inherit;color:#fff}
-.cal-cell.vazio{background:transparent;border-color:rgba(86,160,255,.25);cursor:default}
-.cal-cell.hoje{border:2px solid var(--ciano);box-shadow:var(--brilho-forte)}
-.cal-dia{font-weight:800;font-size:16px}
-.dots{display:flex;justify-content:center;gap:3px;margin-top:4px;min-height:9px}
-.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+/* ---------- Calendário (etapa 5) ---------- */
+#calendario-conteudo .mes-nav{margin-bottom:6px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:min(8px,1.8vw)}
+.cal-grid + .cal-grid{margin-top:min(8px,1.8vw)}
+.cal-sem{display:flex;align-items:center;justify-content:center;height:min(36px,9vw);border-radius:10px;border:1.5px solid rgba(120,200,255,.55);background:linear-gradient(180deg,rgba(10,40,130,.85),rgba(3,13,46,.9));font-size:min(18px,4.6vw);font-weight:800;color:#fff;box-shadow:0 0 8px rgba(40,120,255,.35)}
+.cal-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:linear-gradient(180deg,rgba(8,30,100,.92),rgba(3,12,44,.95));border:1.5px solid rgba(86,160,255,.7);border-radius:16px;padding:4px 0;aspect-ratio:1/1.06;min-height:0;cursor:pointer;font-family:inherit;color:#fff;box-shadow:0 0 8px rgba(40,120,255,.3),inset 0 1px 0 rgba(255,255,255,.12)}
+.cal-cell:active{filter:brightness(1.25)}
+.cal-cell.vazio{background:linear-gradient(180deg,rgba(8,30,100,.45),rgba(3,12,44,.5));border-color:rgba(86,160,255,.35);box-shadow:none;cursor:default}
+.cal-cell.hoje{border:2.5px solid #6fd0ff;box-shadow:0 0 14px rgba(80,190,255,.85),inset 0 0 10px rgba(80,190,255,.3)}
+.cal-dia{font-weight:800;font-size:min(22px,5.6vw);line-height:1}
+.dots{display:flex;justify-content:center;gap:4px;margin-top:0;min-height:min(11px,2.8vw)}
+.dot{width:min(11px,2.8vw);height:min(11px,2.8vw);border-radius:50%;display:inline-block}
 .dot.completa{background:var(--verde);box-shadow:0 0 6px rgba(62,226,107,.7)}
 .dot.pendencia{background:var(--laranja);box-shadow:0 0 6px rgba(255,159,28,.7)}
 .dot.lancamento{background:var(--azul-eletrico);box-shadow:0 0 6px rgba(31,107,255,.8)}
-.legenda{display:flex;gap:14px;font-size:14px;color:#fff;flex-wrap:wrap;margin:8px 0}
+.legenda{display:flex;align-items:center;gap:min(16px,3.6vw);font-size:min(17px,4.3vw);color:#fff;margin:12px 2px 12px}
+.legenda > span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.legenda .dot{width:min(18px,4.6vw);height:min(18px,4.6vw)}
 
 /* ---------- Painel sobreposto (entre o cabeçalho e a barra) ---------- */
 .sheet{position:fixed;left:0;right:0;top:calc(var(--cab-h) + var(--seg-topo));bottom:calc(var(--nav-h) + var(--seg-base) + 14px);background:rgba(2,8,30,.86);display:none;align-items:flex-start;justify-content:center;padding:14px 10px 18px;z-index:10}
@@ -3456,9 +3461,9 @@ async function renderCalendario() {
   });
   document.getElementById('calendario-conteudo').replaceChildren(
     h('div', { class: 'mes-nav' },
-      h('button', { class: 'btn sec auto', type: 'button', text: '‹', onclick: () => { mesCal = shiftMes(mesCal, -1); renderCalendario(); } }),
-      h('strong', { text: rotuloMes(mesCal) }),
-      h('button', { class: 'btn sec auto', type: 'button', text: '›', onclick: () => { mesCal = shiftMes(mesCal, 1); renderCalendario(); } })),
+      h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: () => { mesCal = shiftMes(mesCal, -1); renderCalendario(); } }, icone('esq')),
+      h('div', { class: 'mes-pilula' }, icone('calendario'), h('strong', { text: rotuloMes(mesCal) })),
+      h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', onclick: () => { mesCal = shiftMes(mesCal, 1); renderCalendario(); } }, icone('dir'))),
     h('div', { class: 'legenda' },
       h('span', {}, h('span', { class: 'dot completa' }), ' Completa'),
       h('span', {}, h('span', { class: 'dot pendencia' }), ' Pendência'),
@@ -3484,7 +3489,7 @@ async function abrirDiaCalendario(d) {
             motivoDe(b) ? h('div', { class: 'linha2', text: `Motivo: ${motivoDe(b)}` }) : null,
             (b.pendenteMotivo || b.pendenteMotivoEntrada) ? h('div', { class: 'linha2', text: 'Motivo pendente' }) : null)))
       : h('div', { class: 'muted', text: 'Sem batidas neste dia.' }));
-  abrirSheet(formatarData(d), corpo);
+  abrirSheet(formatarData(d), corpo, 'calendario');
 }
 
 /* ---------- Navegação ---------- */
