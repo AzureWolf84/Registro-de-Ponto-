@@ -10,6 +10,7 @@ const ARQUIVOS = [
   './icon-512.png',
   './apple-touch-icon.png',
   './cab-porto.webp',
+  './porto-inicio.webp',
   './fundo-porto.webp'
 ];
 

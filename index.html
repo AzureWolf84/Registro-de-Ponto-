@@ -133,12 +133,76 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .switch input:checked + .trilho{background:var(--grad-sec);border-color:rgba(130,205,255,.95);box-shadow:var(--brilho)}
 .switch input:checked + .trilho::after{transform:translateX(25px)}
 
-/* ---------- Início: base (refinada na Etapa 2) ---------- */
-.relogio{font-size:52px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.5px;text-shadow:0 2px 10px rgba(0,0,0,.45),0 0 18px rgba(63,160,255,.35)}
-.data{text-align:center;color:#e6eeff;font-size:16px;margin-top:4px}
-.proxima{text-align:center;margin:16px 0 12px;font-size:15px;color:var(--muted)}
-.proxima strong{display:block;font-size:26px;font-weight:800;color:var(--verde);margin-top:2px;text-shadow:0 0 12px rgba(62,226,107,.35)}
-.previsto{text-align:center;color:var(--muted);font-size:14px;margin-top:12px}
+/* ---------- Início ---------- */
+.ico{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:26px;height:26px;line-height:0}
+.ico svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.hero{position:relative;overflow:hidden;padding:18px 14px 16px;min-height:150px}
+.hero-foto{position:absolute;top:0;right:0;bottom:0;width:60%;background:linear-gradient(180deg,rgba(3,13,46,.5),rgba(3,13,46,.78)),url('porto-inicio.webp') 70% 30%/cover no-repeat;pointer-events:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 55%),linear-gradient(180deg,#000 70%,transparent 100%);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0%,#000 55%),linear-gradient(180deg,#000 70%,transparent 100%);mask-composite:intersect}
+.hero > *:not(.hero-foto){position:relative}
+.hero:not(.concluido){background:none;border-color:transparent;border-radius:0;box-shadow:none;padding:8px 26px 16px 26px;margin-left:-12px;margin-right:-12px}
+.relogio-analogico{position:absolute!important;left:-44px;top:8px;width:186px;height:186px;filter:drop-shadow(0 0 12px rgba(63,160,255,.9));pointer-events:none}
+.hero.concluido .relogio-analogico{display:none}
+.hero-texto{display:block;padding-left:130px;min-height:200px}
+.hero.concluido .hero-texto{padding-left:4px;min-height:0}
+.relogio{font-size:46px;font-weight:800;text-align:left;font-variant-numeric:tabular-nums;letter-spacing:.5px;line-height:1.1;text-shadow:0 2px 10px rgba(0,0,0,.65),0 0 18px rgba(63,160,255,.4)}
+.data{display:flex;align-items:center;gap:8px;color:#f0f5ff;font-size:14.5px;white-space:nowrap;margin-top:6px;text-shadow:0 1px 6px rgba(0,0,0,.8);padding-bottom:12px;border-bottom:1.5px solid rgba(63,160,255,.7);box-shadow:0 8px 12px -10px rgba(63,160,255,.9)}
+.data .ico{width:24px;height:24px;color:#cfe3ff}
+.proxima{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 14px;text-shadow:0 1px 6px rgba(0,0,0,.9),0 0 14px rgba(0,0,0,.7)}
+.proxima-icone{display:inline-flex;width:46px;height:46px;flex-shrink:0}
+.proxima-icone .ico{width:100%;height:100%}
+.proxima-icone .fundo{fill:#17b24a;stroke:#9cf5b0;stroke-width:1.2}
+.proxima-icone .traco{stroke:#fff;stroke-width:2.8}
+.proxima-icone.concluido{color:var(--amarelo)}
+.proxima-txt{min-width:0}
+.proxima-txt span{display:block;font-size:16px;color:#eef4ff}
+.proxima-txt strong{display:block;font-size:25px;font-weight:800;color:var(--verde);line-height:1.1;text-shadow:0 0 12px rgba(62,226,107,.4)}
+.hero.concluido .proxima{justify-content:flex-start}
+.hero.concluido .proxima-txt strong{font-size:20px;color:#fff}
+.hero.concluido .proxima-txt span{font-size:14px;color:var(--muted)}
+.hero .btn{margin-top:4px}
+#btnBater,.btn-linha{display:flex;align-items:center;gap:14px;text-align:left}
+#btnBater{padding:16px 20px;font-size:26px;border-radius:999px}
+#btnBater .ico{width:48px;height:48px}
+#btnBater .btn-txt{flex:1;text-align:center;border-left:2px solid rgba(11,29,90,.55);padding-left:12px;line-height:1.1}
+#btnBater.ok .btn-txt{border-left-color:rgba(255,255,255,.5)}
+#btnBater .seta,.btn-linha .seta{width:28px;height:28px;margin-left:auto}
+#btnBater.ok{padding:12px 20px;font-size:24px}
+#btnBater.ok:disabled{opacity:1;cursor:default}
+#btnBater.ok .ico:first-child{display:none}
+.btn-linha{font-size:19px;font-weight:700;padding:13px 16px;margin-top:10px}
+.btn-linha .btn-txt{flex:1;text-align:center}
+.btn-linha .ico{width:32px;height:32px}
+.btn.prim.btn-linha{color:#0b1d5a}
+.btn.prim.btn-linha:disabled{opacity:.72}
+.progresso{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:2px 0 12px}
+.passo{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;text-align:center;padding:12px 4px 10px;border-radius:20px;background:var(--grad-painel);border:var(--borda-neon);box-shadow:var(--brilho);font-size:14px;font-weight:600;color:#fff;min-width:0;line-height:1.15}
+.passo .ico{width:40px;height:40px;color:#eaf2ff;margin-bottom:2px}
+.passo-nome{display:block;min-height:2.3em;display:flex;align-items:center}
+.passo small{display:block;font-size:24px;font-weight:800;color:var(--muted);line-height:1}
+.passo.feito{background:linear-gradient(180deg,#0f8a35 0%,#0a5f25 100%);border-color:rgba(130,255,160,.85);box-shadow:0 0 14px rgba(62,226,107,.45)}
+.passo.feito small{color:#7dff9d;text-shadow:0 0 10px rgba(62,226,107,.6)}
+.faixa{display:flex;align-items:stretch;background:var(--grad-painel);border:var(--borda-neon);border-radius:22px;box-shadow:var(--brilho);margin-bottom:12px}
+.faixa-col{flex:1.35;display:flex;align-items:center;gap:10px;padding:12px 14px;min-width:0}
+.faixa-col + .faixa-col{flex:1}
+.faixa-col + .faixa-col{border-left:1.5px solid var(--line)}
+.faixa-col .ico{width:40px;height:40px;color:#2f9bff}
+.faixa-col div span{display:block;font-size:15px;color:#e8f0ff}
+.faixa-col div strong{display:block;font-size:21px;font-weight:800;color:var(--amarelo);line-height:1.1;white-space:nowrap}
+.faixa-col.unica div strong{font-size:18px;color:#fff}
+.banco-topo{display:flex;align-items:flex-start;gap:12px}
+.banco-topo > .ico{height:52px;color:#dbe8ff;margin-top:2px;padding-right:10px;border-right:3px solid var(--amarelo);width:62px}
+.banco-info{flex:1;min-width:0}
+.banco-titulo{display:block;font-size:20px;font-weight:700;color:#fff}
+.banco-saldo{font-size:22px;font-weight:800;line-height:1.15}
+.banco-saldo.positivo{color:var(--verde)}
+.banco-saldo.devedor{color:var(--amarelo)}
+.banco-linha{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:#e8f0ff;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.banco-linha .cred{color:var(--verde)}
+.banco-linha .deb{color:#ff8a94}
+.banco-linha .extra{color:var(--amarelo)}
+#bancoCard .btn-linha{font-size:17px;padding:11px 14px;margin-top:10px;border-radius:999px}
 
 /* ---------- Textos e indicadores ---------- */
 .muted{color:var(--muted);font-size:14px}
@@ -168,10 +232,6 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .previa{width:100%;border-radius:14px;display:block;background:rgba(4,14,48,.8);border:1.5px solid rgba(110,180,255,.75);box-shadow:var(--brilho);max-height:45vh;object-fit:contain;margin-top:8px}
 .mes-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .mes-nav strong{font-size:18px}
-.passo{flex:1;text-align:center;padding:10px 4px;border-radius:14px;background:var(--grad-painel);border:var(--borda-neon);font-size:12px;color:var(--muted)}
-.passo.feito{color:var(--verde);font-weight:700}
-.passo small{display:block;font-size:16px;font-weight:800;margin-top:2px;color:inherit}
-.progresso{display:flex;gap:8px;margin-top:16px}
 
 /* ---------- Calendário (base; refinado na etapa própria) ---------- */
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
@@ -290,17 +350,30 @@ th{color:var(--muted);font-weight:600}
   <section id="t-inicio">
     <div id="lembreteBackup"></div>
     <div id="migracao"></div>
-    <div class="card">
-      <div class="relogio" id="relogio">--:--:--</div>
-      <div class="data" id="dataHoje"></div>
-      <div class="proxima">Próxima batida<strong id="proximaTxt">—</strong></div>
-      <button class="btn prim" id="btnBater">Bater ponto</button>
-      <div class="progresso" id="progresso"></div>
-      <div class="previsto" id="previsto"></div>
-      <div class="erro" id="erro"></div>
-      <button class="btn sec" id="btnManual">Registrar manualmente</button>
-      <button class="btn sec" id="btnCartao">Gerar cartão do dia</button>
+    <div class="card hero" id="heroCard">
+      <div class="hero-foto" aria-hidden="true"></div>
+      <svg class="relogio-analogico" id="relAnalog" viewBox="0 0 200 200" aria-hidden="true">
+        <defs><radialGradient id="mostrador" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#1b4fd1"/><stop offset="1" stop-color="#071f78"/></radialGradient></defs>
+        <circle cx="100" cy="100" r="93" fill="url(#mostrador)" stroke="#8fd3ff" stroke-width="5"/>
+        <circle cx="100" cy="100" r="86" fill="none" stroke="#2a78ff" stroke-width="1.5" opacity=".8"/>
+        <g stroke="#e8f1ff" stroke-linecap="round"><path stroke-width="4" d="M100 18v14M100 168v14M18 100h14M168 100h14"/><path stroke-width="2.5" d="M141 29l-7 12M171 59l-12 7M171 141l-12-7M141 171l-7-12M59 171l7-12M29 141l12-7M29 59l12 7M59 29l7 12"/></g>
+        <line id="ponteiroH" x1="100" y1="100" x2="100" y2="58" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+        <line id="ponteiroM" x1="100" y1="100" x2="100" y2="38" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+        <line id="ponteiroS" x1="100" y1="112" x2="100" y2="30" stroke="#ffd21f" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="100" cy="100" r="6" fill="#ffd21f" stroke="#7a5200" stroke-width="1.5"/>
+      </svg>
+      <div class="hero-texto">
+        <div class="relogio" id="relogio">--:--:--</div>
+        <div class="data"><span class="ico" data-ico="calendario"></span><span id="dataHoje"></span></div>
+        <div class="proxima"><span class="proxima-icone" id="proximaIcone"></span><div class="proxima-txt"><span>Próxima batida</span><strong id="proximaTxt">—</strong></div></div>
+      </div>
+      <button class="btn prim" id="btnBater" type="button"><span class="ico" data-ico="digital"></span><span class="btn-txt" id="btnBaterTxt">Bater Ponto</span><span class="ico seta" data-ico="seta"></span></button>
     </div>
+    <div class="progresso" id="progresso"></div>
+    <div class="faixa" id="previsto"></div>
+    <div class="erro" id="erro"></div>
+    <button class="btn sec btn-linha" id="btnManual" type="button"><span class="ico" data-ico="editar"></span><span class="btn-txt">Registrar manualmente</span><span class="ico seta" data-ico="seta"></span></button>
+    <button class="btn sec btn-linha" id="btnCartao" type="button"><span class="ico" data-ico="cartao"></span><span class="btn-txt">Gerar cartão do dia</span><span class="ico seta" data-ico="seta"></span></button>
     <div class="card" id="bancoCard"></div>
   </section>
 
@@ -1340,14 +1413,28 @@ async function renderInicio() {
     capInicio(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }));
   document.getElementById('progresso').replaceChildren(...SEQ.map(s => {
     const f = dia.find(b => b.tipo === s.id);
-    return h('div', { class: 'passo' + (f ? ' feito' : '') }, s.nome, h('small', { text: f ? hm(f.hora) : '—' }));
+    return h('div', { class: 'passo' + (f ? ' feito' : '') }, icone(s.id), h('span', { class: 'passo-nome', text: s.nome }), h('small', { text: f ? hm(f.hora) : '—' }));
   }));
   document.getElementById('proximaTxt').textContent = prox ? prox.nome : 'Jornada de hoje concluída';
+  const concluido = !prox;
+  document.getElementById('heroCard').classList.toggle('concluido', concluido);
+  const pi = document.getElementById('proximaIcone');
+  pi.className = 'proxima-icone' + (concluido ? ' concluido' : '');
+  pi.replaceChildren(icone(concluido ? 'relogio' : 'confere'));
   const btn = document.getElementById('btnBater');
   btn.disabled = !prox;
-  btn.textContent = prox ? 'Bater ponto' : 'Dia concluído';
-  document.getElementById('btnManual').disabled = !prox;
-  document.getElementById('previsto').textContent = previstoHoje(cfg);
+  btn.classList.toggle('prim', !concluido);
+  btn.classList.toggle('ok', concluido);
+  document.getElementById('btnBaterTxt').textContent = prox ? 'Bater Ponto' : 'Dia concluído';
+  const bm = document.getElementById('btnManual');
+  bm.disabled = !prox;
+  bm.classList.toggle('prim', concluido);
+  bm.classList.toggle('sec', !concluido);
+  const { intervaloMin: intPrev, jornada: jPrev } = jornadaDoDia(cfg, hoje());
+  document.getElementById('previsto').replaceChildren(...(jPrev ? [
+    h('div', { class: 'faixa-col' }, icone('relogio'), h('div', {}, h('span', { text: 'Previsto hoje:' }), h('strong', { text: `${jPrev[0]} às ${jPrev[1]}` }))),
+    h('div', { class: 'faixa-col' }, icone('ampulheta'), h('div', {}, h('span', { text: 'Intervalo de' }), h('strong', { text: `${intPrev} min` })))
+  ] : [h('div', { class: 'faixa-col unica' }, icone('relogio'), h('div', {}, h('strong', { text: 'Hoje não há jornada prevista' })))]));
 
   const temDados = (await todasBatidas()).length > 0;
   const lembrar = precisaLembreteBackup(cfg.ultimoBackupDia, cfg.lembreteBackupDias ?? 30, hoje(), temDados);
@@ -1362,16 +1449,52 @@ async function renderInicio() {
   const bancoMes = doMes.reduce((s, r) => s + r.banco, 0);
   const extraMes = doMes.reduce((s, r) => s + r.extra, 0);
   const debMes = doMes.reduce((s, r) => s + r.debito, 0);
+  const btnBanco = (ico, txt, fn, extra = '') => h('button', { class: 'btn sec btn-linha ' + extra, type: 'button', onclick: fn }, icone(ico), h('span', { class: 'btn-txt', text: txt }), icone('seta'));
   document.getElementById('bancoCard').replaceChildren(...[
-    h('strong', { text: 'Banco de horas' }),
-    h('div', { class: 'hora', text: `${est.saldo < 0 ? 'Saldo devedor' : 'Saldo disponível'}: ${fmtMin(est.saldo)}` }),
-    h('div', { class: 'linha2', text: `Créditos do mês: ${fmtMin(bancoMes)} · Débitos do mês: ${debMes ? '-' + hhmm(debMes) : '0h00'} · Horas extras do mês: ${fmtMin(extraMes)}` }),
+    h('div', { class: 'banco-topo' },
+      icone('balanca'),
+      h('div', { class: 'banco-info' },
+        h('strong', { class: 'banco-titulo', text: 'Banco de horas' }),
+        h('div', { class: 'banco-saldo ' + (est.saldo < 0 ? 'devedor' : 'positivo'), text: `${est.saldo < 0 ? 'Saldo devedor' : 'Saldo disponível'}: ${fmtMin(est.saldo)}` }))),
+    h('div', { class: 'banco-linha' },
+      h('span', {}, 'Créditos do mês: ', h('b', { class: 'cred', text: fmtMin(bancoMes) })),
+          h('span', {}, 'Débitos do mês: ', h('b', { class: 'deb', text: debMes ? '-' + hhmm(debMes) : '0h00' })),
+          h('span', {}, 'Horas extras do mês: ', h('b', { class: 'extra', text: fmtMin(extraMes) }))),
     est.expirados ? h('div', { class: 'tag alerta', text: `Expirados pelo prazo: ${hhmm(est.expirados)}` }) : null,
     est.naoAplicado ? h('div', { class: 'tag alerta', text: `Compensação sem saldo: ${hhmm(est.naoAplicado)}` }) : null,
-    h('button', { class: 'btn sec', text: 'Jornada e banco de horas', onclick: abrirConfiguracoes }),
-    h('button', { class: 'btn sec', text: 'Alarmes e lembretes', onclick: abrirAlarmes }),
-    h('button', { class: 'btn sec', text: 'Relatórios e backup', onclick: abrirRelatorios })
+    btnBanco('grafico', 'Jornada e banco de horas', abrirConfiguracoes),
+    btnBanco('sino', 'Alarmes e lembretes', abrirAlarmes),
+    btnBanco('arquivo', 'Relatórios e backup', abrirRelatorios)
   ].filter(Boolean));
+}
+
+/* Ícones do Início (SVG estático, sem texto do usuário) */
+const ICONES = {
+  calendario: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M12 14h2M16 14h.01M8 17.5h2M12 17.5h2"/></svg>',
+  digital: '<svg viewBox="0 0 48 48"><path d="M10 20c0-8 6-14 14-14s14 6 14 14M8 28c0-3 .5-5 1.5-8M40 28c0 4-1 8-3 12M14 40c1.5-3 2-6 2-10v-8c0-5 3.5-8 8-8s8 3 8 8v8c0 5 1 9 3 12M20 44c1.5-3 2-6 2-12v-8c0-1.5 1-2.5 2-2.5s2 1 2 2.5v8c0 5 .5 8 2.5 11.5M10 34c.5-3 1-6 1-10M32 8.5C28.5 6 25 5.5 21 6" /></svg>',
+  seta: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+  editar: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="15" height="15.5" rx="2.5"/><path d="M3.5 10h15M8 3v4M14 3v4M7 14h5M7 17.5h3M20.5 12l-6.5 6.5-2.5.5.5-2.5z"/></svg>',
+  cartao: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/></svg>',
+  relogio: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+  ampulheta: '<svg viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3c0 5 4 6 5 9-1 3-5 4-5 9M17 3c0 5-4 6-5 9 1 3 5 4 5 9"/><path d="M9 18.5h6l-3-3z"/></svg>',
+  balanca: '<svg viewBox="0 0 24 24"><path d="M12 3v17M7 20h10M4 7h16M4 7l-2.5 7a3.5 3.5 0 005 0zM20 7l-2.5 7a3.5 3.5 0 005 0z"/></svg>',
+  grafico: '<svg viewBox="0 0 24 24"><path d="M3 20h18"/><rect x="5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="16" y="9" width="3" height="9" rx="1"/></svg>',
+  sino: '<svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15zM10 21h4"/></svg>',
+  arquivo: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h6"/></svg>',
+  confere: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="fundo"/><path d="M6.5 12.5l4 4 7-8.5" class="traco"/></svg>',
+  entrada: '<svg viewBox="0 0 24 24"><path d="M14 4h4.5A1.5 1.5 0 0120 5.5v13a1.5 1.5 0 01-1.5 1.5H14M3 12h11M10 8l4 4-4 4"/></svg>',
+  saida_intervalo: '<svg viewBox="0 0 24 24"><path d="M10 20H5.5A1.5 1.5 0 014 18.5v-13A1.5 1.5 0 015.5 4H10M10 12h11M17 8l4 4-4 4"/></svg>',
+  retorno_intervalo: '<svg viewBox="0 0 24 24"><path d="M10 4h8.5A1.5 1.5 0 0120 5.5v13a1.5 1.5 0 01-1.5 1.5H10M3 12h11M7 8l-4 4 4 4"/></svg>',
+  saida: '<svg viewBox="0 0 24 24"><path d="M10 20H5.5A1.5 1.5 0 014 18.5v-13A1.5 1.5 0 015.5 4H10M10 12h11M17 8l4 4-4 4"/></svg>'
+};
+const icone = nome => { const e = document.createElement('span'); e.className = 'ico'; e.innerHTML = ICONES[nome] || ''; return e; };
+document.querySelectorAll('[data-ico]').forEach(e => { e.innerHTML = ICONES[e.dataset.ico] || ''; });
+const SVG_PONTEIRO = id => document.getElementById(id);
+function atualizarAnalogico() {
+  const d = new Date(), s = d.getSeconds(), m = d.getMinutes() + s / 60, hr = (d.getHours() % 12) + m / 60;
+  SVG_PONTEIRO('ponteiroH')?.setAttribute('transform', `rotate(${hr * 30} 100 100)`);
+  SVG_PONTEIRO('ponteiroM')?.setAttribute('transform', `rotate(${m * 6} 100 100)`);
+  SVG_PONTEIRO('ponteiroS')?.setAttribute('transform', `rotate(${s * 6} 100 100)`);
 }
 
 let ctx = null;
@@ -3100,7 +3223,8 @@ document.getElementById('camera').addEventListener('change', async e => {
   }
   const relogio = document.getElementById('relogio');
   relogio.textContent = agoraHora();
-  setInterval(() => { relogio.textContent = agoraHora(); }, 1000);
+  atualizarAnalogico();
+  setInterval(() => { relogio.textContent = agoraHora(); atualizarAnalogico(); }, 1000);
   document.getElementById('btnBater').addEventListener('click', baterCamera);
   document.getElementById('btnManual').addEventListener('click', abrirManual);
   document.getElementById('btnNovoLanc').addEventListener('click', abrirNovoLancamento);
