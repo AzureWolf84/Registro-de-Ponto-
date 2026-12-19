@@ -24,3 +24,7 @@ Faça backup regularmente pela tela de Relatórios e backup.
 ## Limitações conhecidas
 - Notificações e alarmes dependem do navegador e não tocam com o app totalmente fechado.
 - No iPhone não há controle de flash nem vibração pelo navegador, e o atalho do ícone não é suportado.
+
+## Versões
+
+Cada publicação usa `scripts/publicar.sh X.Y.Z "resumo"`. O script grava a versão em `index.html` (`VERSAO_APP`), `sw.js` (cache `ponto-vX.Y.Z`) e no topo do `CHANGELOG.md`, roda `scripts/checar.mjs` (sintaxe, versões consistentes e testes das regras), faz o commit, cria a tag `vX.Y.Z` e envia. Se a checagem falhar, nada é publicado e os arquivos são restaurados. Testes das regras: `node --test tests/`.
