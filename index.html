@@ -304,6 +304,17 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .decl-card > .ico:first-child{width:40px;height:40px;color:#59a8ff}
 .decl-card > .ico:last-child{width:26px;height:26px}
 
+/* ---------- Alarmes (etapa 6) ---------- */
+.sec-card label.switch-linha{display:flex;align-items:flex-start;gap:12px;padding:12px 0;margin-top:0;font-size:16px;color:var(--ink)}
+.sec-card .switch-linha .switch{margin-top:2px}
+.sw-ico{flex:none;width:34px;display:flex;justify-content:center;padding-top:2px;color:#e8f1ff}
+.sw-ico .ico{width:28px;height:28px}
+.sw-txt{flex:1;min-width:0}
+.sec-card .switch-linha strong{font-size:min(18px,4.6vw)}
+.aviso-alarme{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:0 4px}
+.aviso-alarme .ico{flex:none;width:24px;height:24px;color:#cfe3ff;margin-top:1px}
+.aviso-alarme .muted{margin:0}
+
 /* ---------- Relatórios e backup (etapa 4) ---------- */
 .sub-rel{margin:-2px 0 10px;font-size:14.5px;color:#dbe7ff}
 .sec-card{border:1.5px solid rgba(120,200,255,.55);border-radius:20px;padding:12px 12px 14px;margin-top:12px;background:linear-gradient(180deg,rgba(10,40,130,.55),rgba(3,13,46,.6));box-shadow:var(--brilho)}
@@ -1573,6 +1584,8 @@ async function renderInicio() {
 
 /* Ícones do Início (SVG estático, sem texto do usuário) */
 const ICONES = {
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500"/><path d="M12 11v6M12 7.500v.5"/></svg>',
+  volume: '<svg viewBox="0 0 24 24"><path d="M4 9.500h3.500L12 6v12l-4.500-3.500H4zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/></svg>',
   olho: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/><path d="M8 10c1-1.8 2.4-2.6 4-2.6s3 .8 4 2.6c-1 1.8-2.400 2.6-4 2.6S9 11.800 8 10z"/><circle cx="12" cy="10" r="1"/></svg>',
   pdf: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/><path d="M8.5 17c1.5-1 3-3.500 3.500-6.500.200 2.500 2 4.500 3.500 5.500-2 0-5 .5-7 1z"/></svg>',
   excel: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M8 9l4 6M12 9l-4 6M15 9h3M15 12h3M15 15h3"/></svg>',
@@ -1997,17 +2010,18 @@ function abrirCartao(dia) {
 }
 async function abrirAlarmes() {
   const cfg = await obterConfig();
-  const interruptor = (rotulo, ajuda, marcado) => {
+  const interruptor = (rotulo, ajuda, marcado, ico) => {
     const c = h('input', { type: 'checkbox', ...(marcado ? { checked: true } : {}) });
     const el = h('label', { class: 'switch-linha' },
-      h('div', {}, h('strong', { text: rotulo }), h('div', { class: 'muted', text: ajuda })),
+      ico ? h('span', { class: 'sw-ico' }, icone(ico)) : null,
+      h('div', { class: 'sw-txt' }, h('strong', { text: rotulo }), h('div', { class: 'muted', text: ajuda })),
       h('span', { class: 'switch' }, c, h('span', { class: 'trilho' })));
     return { c, el };
   };
   const alarme = interruptor('Alarme do retorno do intervalo',
-    'Toca no horário previsto do retorno, uma vez por dia, quando a saída para o intervalo foi registrada e o retorno ainda não.', !!cfg.alarmeRetorno);
+    'Toca no horário previsto do retorno, uma vez por dia, quando a saída para o intervalo foi registrada e o retorno ainda não.', !!cfg.alarmeRetorno, 'historico');
   const lembretes = interruptor('Lembretes de batida',
-    'Avisam no horário previsto quando uma batida ainda não foi registrada. Dependem do navegador: com o app fechado ou o celular bloqueado, podem não tocar.', !!cfg.lembretes?.ativos);
+    'Avisam no horário previsto quando uma batida ainda não foi registrada. Dependem do navegador: com o app fechado ou o celular bloqueado, podem não tocar.', !!cfg.lembretes?.ativos, 'sino');
   const almoco = h('input', { type: 'number', min: '1', step: '0.5', value: String(cfg.lembretes?.almocoAposHoras ?? 4) });
 
   /* Som do alarme */
@@ -2019,7 +2033,7 @@ async function abrirAlarmes() {
   vol.addEventListener('input', () => { rotVol.textContent = `${vol.value}%`; });
   const selDur = h('select', {}, ...[5, 10, 15, 30, 60].map(n => h('option', { value: String(n), text: `${n} segundos` })));
   selDur.value = [5, 10, 15, 30, 60].includes(som.duracao) ? String(som.duracao) : '15';
-  const vibr = interruptor('Vibrar junto com o som', 'Vibra durante o alarme, se o celular permitir.', som.vibrar);
+  const vibr = interruptor('Vibrar junto com o som', 'Vibra durante o alarme, se o celular permitir.', som.vibrar, 'alerta');
   let novoArquivo = null, novoBuffer = null, nomeArq = som.nomeArquivo || '';
   const nomeEl = h('div', { class: 'muted', text: nomeArq ? `Arquivo: ${nomeArq}` : 'Nenhum arquivo escolhido.' });
   const entrada = h('input', { type: 'file', accept: 'audio/*', style: 'display:none' });
@@ -2081,20 +2095,23 @@ async function abrirAlarmes() {
     await auditar('editou', 'configuracao', 'principal', `alarme do retorno ${alarme.c.checked ? 'ligado' : 'desligado'}, lembretes ${lembretes.c.checked ? 'ligados' : 'desligados'}, som ${SONS[selFonte.value]}`);
     fecharSheet();
   };
+  const AVISO_TXT = 'O navegador não permite ao app listar os toques do telefone: por isso o som do celular é escolhido por arquivo. O alarme só toca com o app aberto; com o app fechado ou o celular bloqueado, ele pode não tocar.';
   abrirSheet('Alarmes e lembretes', h('div', {},
-    alarme.el,
-    lembretes.el,
-    campo('Horas de trabalho até o intervalo', almoco),
-    h('h3', { class: 'sec-titulo', text: 'Som do alarme' }),
-    campo('Som', selFonte), ajudaFonte, blocoArq,
-    h('div', { class: 'linha-vol' }, h('span', { text: 'Volume' }), rotVol), vol,
-    campo('Duração do alarme', selDur),
-    vibr.el,
-    h('div', { class: 'acoes' },
-      h('button', { class: 'btn sec', type: 'button', text: 'Testar som', onclick: testar }),
-      h('button', { class: 'btn sec', type: 'button', text: 'Parar', onclick: pararAlarme })),
-    h('div', { class: 'muted', style: 'margin-top:10px', text: 'O navegador não permite ao app listar os toques do telefone: por isso o som do celular é escolhido por arquivo. O alarme só toca com o app aberto; com o app fechado ou o celular bloqueado, ele pode não tocar.' }),
-    h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: salvarAlarmes }))));
+    h('div', { class: 'sec-card' },
+      alarme.el,
+      lembretes.el,
+      campoIco('relogio', 'Horas de trabalho até o intervalo', almoco)),
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('volume'), 'Som do alarme'),
+      campo('Som', selFonte), ajudaFonte, blocoArq,
+      h('div', { class: 'linha-vol' }, h('span', { text: 'Volume' }), rotVol), vol,
+      campo('Duração do alarme', selDur),
+      vibr.el,
+      h('div', { class: 'acoes' },
+        h('button', { class: 'btn sec', type: 'button', text: 'Testar som', onclick: testar }),
+        h('button', { class: 'btn sec', type: 'button', text: 'Parar', onclick: pararAlarme }))),
+    h('div', { class: 'aviso-alarme' }, icone('info'), h('div', { class: 'muted', text: AVISO_TXT })),
+    h('button', { class: 'btn sec ico-btn', type: 'button', onclick: salvarAlarmes }, icone('disquete'), h('span', { text: 'Salvar' }))), 'sino');
 }
 
 async function abrirConfiguracoes() {
