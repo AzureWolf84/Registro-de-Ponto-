@@ -37,7 +37,7 @@
   --grad-perigo:linear-gradient(180deg,#ff6b78 0%,#e0303f 55%,#a8172a 100%);
   /* Tipografia e medidas globais */
   --fonte:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;
-  --cab-h:96px;--nav-h:74px;
+  --cab-h:96px;--nav-h:88px;
   --seg-topo:env(safe-area-inset-top,0px);--seg-base:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box}
@@ -73,15 +73,21 @@ header h1{margin:0;font-size:23px;font-weight:800;letter-spacing:.2px;line-heigh
 main{max-width:560px;margin:0 auto;padding:22px 12px 0;padding-bottom:calc(var(--nav-h) + 30px + var(--seg-base))}
 
 /* ---------- Barra inferior global (componente único) ---------- */
-nav{position:fixed;bottom:0;left:0;right:0;z-index:11;display:flex;align-items:stretch;gap:0;height:calc(var(--nav-h) + var(--seg-base));padding:6px 6px calc(6px + var(--seg-base));
-  background:linear-gradient(180deg,#0b2678 0%,#061a52 55%,#04124a 100%);border-top:1.5px solid rgba(90,170,255,.85);box-shadow:0 -6px 18px rgba(30,110,255,.35)}
+nav{--faixa:calc(15px + var(--seg-base));position:fixed;bottom:0;left:0;right:0;z-index:11;display:flex;align-items:stretch;gap:0;height:calc(var(--nav-h) + var(--seg-base));padding:4px 8px var(--faixa);
+  background:linear-gradient(180deg,#0a46d0 0%,#0a2f9e 100%)}
 nav::before{content:'';position:absolute;left:0;right:0;top:-17px;height:16px;pointer-events:none;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 16' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23ffd21f' stop-opacity='.95'/%3E%3Cstop offset='.5' stop-color='%23ffc400' stop-opacity='.7'/%3E%3Cstop offset='1' stop-color='%23ffc400' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 16 C70 6 150 2 260 6 C200 6 120 10 0 16 Z' fill='url(%23a)'/%3E%3C/svg%3E") left bottom/100% 100% no-repeat}
-nav button{position:relative;flex:1;min-width:0;border:0;background:none;border-radius:16px;padding:6px 2px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:600;font-family:inherit;color:#fff;cursor:pointer;transition:background .15s ease,box-shadow .15s ease}
-nav button + button::before{content:'';position:absolute;left:0;top:14%;bottom:14%;width:1px;background:linear-gradient(180deg,transparent,rgba(110,170,255,.45),transparent)}
-nav button svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px rgba(90,170,255,.45))}
-nav button.ativo{background:var(--grad-sec);box-shadow:var(--brilho-forte),inset 0 1px 0 rgba(255,255,255,.3);outline:1.5px solid rgba(130,205,255,.95);outline-offset:-1.5px}
-nav button.ativo::after{content:'';position:absolute;left:14%;right:14%;bottom:-4px;height:4px;border-radius:3px;background:var(--amarelo);box-shadow:0 0 10px rgba(255,210,31,.85)}
+/* painel escuro arredondado com brilho azul nas pontas */
+nav::after{content:'';position:absolute;left:0;right:0;top:0;bottom:var(--faixa);z-index:0;pointer-events:none;border-radius:24px 24px 20px 20px;
+  background:linear-gradient(180deg,#0a2a8a 0%,#061a62 22%,#031040 100%);
+  border:1.5px solid rgba(120,195,255,.95);border-bottom-color:rgba(60,130,255,.6);
+  box-shadow:0 -3px 16px rgba(40,140,255,.75),0 0 12px rgba(40,140,255,.7),inset 16px 0 22px -10px rgba(70,165,255,.95),inset -16px 0 22px -10px rgba(70,165,255,.95),inset 0 8px 14px -8px rgba(110,190,255,.7)}
+nav button{position:relative;z-index:1;flex:1;min-width:0;border:0;background:none;border-radius:20px;padding:4px 2px 5px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:14px;font-weight:700;font-family:inherit;color:#fff;cursor:pointer;transition:background .15s ease,box-shadow .15s ease}
+nav button + button::before{content:'';position:absolute;left:0;top:12%;bottom:12%;width:1px;background:linear-gradient(180deg,transparent,rgba(110,170,255,.4),transparent)}
+nav button svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+nav button.ativo{color:#fff;background:linear-gradient(100deg,rgba(47,134,255,.95) 0%,rgba(20,80,200,.85) 45%,rgba(10,45,140,.35) 85%,rgba(10,40,130,0) 100%);border-radius:20px 64px 64px 20px / 20px 100% 100% 20px;box-shadow:inset 0 1px 0 rgba(160,215,255,.55),0 0 14px rgba(47,134,255,.55)}
+nav button.ativo svg{color:#62b8ff;filter:drop-shadow(0 0 6px rgba(98,184,255,.9))}
+nav button.ativo::after{content:'';position:absolute;left:8%;right:8%;bottom:calc(-1 * var(--faixa) / 2 - 2px);height:4px;border-radius:3px;background:var(--amarelo);box-shadow:0 0 10px rgba(255,210,31,.9)}
 nav button.ativo::before,nav button.ativo + button::before{display:none}
 
 /* ---------- Painéis (cartões) ---------- */
