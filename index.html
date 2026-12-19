@@ -85,7 +85,7 @@ header h1{flex:1}
 .drawer{position:fixed;inset:0;background:rgba(15,20,30,.55);display:none;z-index:12}
 .drawer.aberto{display:flex}
 .drawer-box{background:var(--card);width:70%;max-width:280px;height:100%;padding:20px;display:flex;flex-direction:column;gap:8px}
-.drawer-box button{text-align:left;padding:14px;border:0;background:var(--bg-neutral);border-radius:12px;font-size:16px;font-family:inherit;cursor:pointer;color:var(--ink)}
+.drawer-box button{text-align:left;padding:14px;border:0;background:var(--soft);border-radius:12px;font-size:16px;font-family:inherit;cursor:pointer;color:var(--ink)}
 .destaque{outline:3px solid #f59e0b;outline-offset:3px}
 .item.lancamento{background:#eff6ff;border-left:4px solid #2563eb;padding-left:8px;border-radius:10px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
@@ -1103,24 +1103,6 @@ let aoFoto = null;
 function mostrarNativa(cb) { aoFoto = cb; document.getElementById('camera').click(); }
 function pedirFoto(cb, aoCapturar) { abrirCamera(cb, aoCapturar); }
 
-async function comprimirImagem(arquivo) {
-  const img = await new Promise((res, rej) => {
-    const url = URL.createObjectURL(arquivo);
-    const i = new Image();
-    i.onload = () => { URL.revokeObjectURL(url); res(i); };
-    i.onerror = () => { URL.revokeObjectURL(url); rej(new Error('imagem inválida')); };
-    i.src = url;
-  });
-  const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.width * escala);
-  c.height = Math.round(img.height * escala);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((res, rej) =>
-    c.toBlob(b => (b ? res(b) : rej(new Error('falha ao gerar imagem'))), 'image/jpeg', 0.7)
-  );
-}
-
 /* Armazenamento offline (IndexedDB v3) */
 let db;
 function abrirDB() {
@@ -1177,6 +1159,14 @@ const gravarBatida = async b => {
   await salvar('batidas', { ...resto, temFoto: !!foto });
   if (foto) await salvar('fotos', { id: b.id, blob: foto });
   else await remover('fotos', b.id);
+};
+/* Mantém o flag de pendência da saída coerente com o dia: entrada/saída incluídas ou excluídas mudam o total */
+const atualizarPendenteSaida = async data => {
+  const dia = await batidasDoDia(data);
+  const saida = dia.find(x => x.tipo === 'saida');
+  if (!saida) return;
+  const pend = pendenteMotivoSaida(dia, saida);
+  if (pend !== !!saida.pendenteMotivo) await salvar('batidas', { ...saida, pendenteMotivo: pend });
 };
 const historico = id => pedido(store('auditoria').index('entidadeId').getAll(id));
 const auditar = (acao, entidade, entidadeId, detalhes = '') =>
@@ -1321,6 +1311,7 @@ async function gravarBatidaCamera(blob, motivo = '', motivoEnt = '') {
   const v = validarBatida(dia, nova);
   if (!v.ok) throw new Error(v.msg);
   await gravarBatida(nova);
+  await atualizarPendenteSaida(nova.data);
   const motivoTxt = nova.motivoSaida || nova.motivoEntrada;
   const pendente = nova.pendenteMotivo || nova.pendenteMotivoEntrada;
   const detalhe = motivoTxt ? `: ${motivoTxt}` : (pendente ? ' · motivo pendente' : '');
@@ -1347,7 +1338,9 @@ async function abrirManual() {
   const obs = h('textarea', { rows: '2', placeholder: 'Opcional' });
   const motivoM = h('textarea', { rows: '2', placeholder: 'Se passou de 10 horas de trabalho' });
   const blocoM = h('div', { style: 'display:none' }, campo('Motivo de ficar após as 10 horas', motivoM));
-  selTipo.addEventListener('change', () => { blocoM.style.display = selTipo.value === 'saida' ? 'block' : 'none'; });
+  const atualizarBlocoM = () => { blocoM.style.display = selTipo.value === 'saida' ? 'block' : 'none'; };
+  selTipo.addEventListener('change', atualizarBlocoM);
+  atualizarBlocoM();
   const motivoE = h('textarea', { rows: '2', placeholder: 'Ex.: cheguei cedo para reunião' });
   const blocoE = h('div', { style: 'display:none' }, campo('Motivo da entrada antes das 07:50', motivoE));
   const atualizarBlocoE = () => {
@@ -1393,6 +1386,7 @@ async function abrirManual() {
         const v = ordemValida([...diaAtual, nova]);
         if (!v.ok) return erroSheet(v.msg);
         await gravarBatida(nova);
+        await atualizarPendenteSaida(nova.data);
         const jn = justId ? await nomeJust(justId) : '';
         await auditar('criou', 'batida', nova.id, `${nomeTipo(tipo)} ${hm(horaFull)} (manual)${jn ? ' · ' + jn : ''}`);
         fecharSheet();
@@ -1602,7 +1596,7 @@ async function abrirAlarmes() {
   const alarme = interruptor('Alarme do retorno do intervalo',
     'Toca no horário previsto do retorno, uma vez por dia, quando a saída para o intervalo foi registrada e o retorno ainda não.', !!cfg.alarmeRetorno);
   const lembretes = interruptor('Lembretes de batida',
-    'Avisam no horário previsto quando uma batida ainda não foi registrada. Funcionam com o app aberto ou instalado.', !!cfg.lembretes?.ativos);
+    'Avisam no horário previsto quando uma batida ainda não foi registrada. Dependem do navegador: com o app fechado ou o celular bloqueado, podem não tocar.', !!cfg.lembretes?.ativos);
   const almoco = h('input', { type: 'number', min: '1', step: '0.5', value: String(cfg.lembretes?.almocoAposHoras ?? 4) });
   const salvarAlarmes = async () => {
     erroSheet('');
@@ -1853,9 +1847,9 @@ async function abrirEdicao(id) {
     const nova = { ...b, tipo: selTipo.value, hora: horaFull, justificativaId: justId, observacao: obs.value.trim(), foto, atualizadoEm: new Date().toISOString() };
     if (b.origem === 'faltante') nova.motivoFaltante = motivoEd.value.trim();
     const dia = await batidasDoDia(b.data);
-    nova.motivoSaida = nova.tipo === 'saida' ? motivoSaidaEd.value.trim() : (b.motivoSaida || '');
+    nova.motivoSaida = nova.tipo === 'saida' ? motivoSaidaEd.value.trim() : '';
     nova.pendenteMotivo = pendenteMotivoSaida(dia, nova);
-    nova.motivoEntrada = nova.tipo === 'entrada' ? motivoEntradaEd.value.trim() : (b.motivoEntrada || '');
+    nova.motivoEntrada = nova.tipo === 'entrada' ? motivoEntradaEd.value.trim() : '';
     nova.pendenteMotivoEntrada = pendenteMotivoEntrada(nova);
     const v = b.origem === 'faltante' ? validarFaltante(dia, nova, hoje(), agoraHora()) : validarBatida(dia, nova);
     if (!v.ok) return erroSheet(v.msg);
@@ -1872,13 +1866,7 @@ async function abrirEdicao(id) {
     if (!mudancas.length) { fecharSheet(); return; }
 
     await gravarBatida(nova);
-    if (b.tipo !== 'saida') {
-      const saidaDia = dia.find(x => x.tipo === 'saida');
-      if (saidaDia) {
-        const pend = pendenteMotivoSaida(dia.map(x => (x.id === b.id ? nova : x)), saidaDia);
-        if (pend !== !!saidaDia.pendenteMotivo) await salvar('batidas', { ...saidaDia, pendenteMotivo: pend });
-      }
-    }
+    await atualizarPendenteSaida(b.data);
     await auditar('editou', 'batida', b.id, mudancas.join('; '));
     fecharSheet();
     await renderRegistros();
@@ -1888,6 +1876,7 @@ async function abrirEdicao(id) {
     if (!confirm('Excluir esta batida? A exclusão fica registrada no histórico.')) return;
     await remover('batidas', b.id);
     await remover('fotos', b.id);
+    await atualizarPendenteSaida(b.data);
     await auditar('excluiu', 'batida', b.id, `${nomeTipo(b.tipo)} ${hm(b.hora)}`);
     fecharSheet();
     await renderRegistros();
@@ -2416,10 +2405,13 @@ function abrirCamera(cb, aoCapturar) {
   camAoCapturar = aoCapturar || null;
   camFacing = 'environment';
   flashSuportado = null;
-  camNivel = 'maxima';
-  atualizarNiveis();
   document.getElementById('cam').classList.add('aberta');
-  obterConfig().then(c => { camModoFlash = c?.flash ?? 'automatico'; atualizarBotaoFlash(); });
+  obterConfig().then(c => {
+    camModoFlash = c?.flash ?? 'automatico';
+    camNivel = NIVEIS[c?.nivelQualidade] ? c.nivelQualidade : 'maxima';
+    atualizarNiveis();
+    atualizarBotaoFlash();
+  });
   iniciarCamera();
 }
 
@@ -2660,6 +2652,7 @@ async function abrirFaltante() {
         const v = validarFaltante(await batidasDoDia(nova.data), nova, hoje(), agoraHora());
         if (!v.ok) return erroSheet(v.msg);
         await gravarBatida(nova);
+        await atualizarPendenteSaida(nova.data);
         await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(horaFull)} (batida faltante): ${nova.motivoFaltante}`);
         fecharSheet();
         await renderRegistros();
@@ -2808,7 +2801,8 @@ document.getElementById('camera').addEventListener('change', async e => {
   const cb = aoFoto;
   aoFoto = null;
   try {
-    const blob = await comprimirImagem(arquivo);
+    const cfg = await obterConfig();
+    const blob = await reduzirSeNecessario(arquivo, NIVEIS[cfg?.nivelQualidade ?? 'maxima']);
     if (cb) await cb(blob);
   } catch {
     mostrarErro('Não foi possível ler a foto. Tente novamente.');
