@@ -12,6 +12,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* =====================================================================
    Sistema visual Terminal XXXIX (redesign, Etapa 1)
    Tokens centralizados: cores, gradientes, brilhos, raios, tipografia.
@@ -338,9 +339,10 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .dot.completa{background:var(--verde);box-shadow:0 0 6px rgba(62,226,107,.7)}
 .dot.pendencia{background:var(--laranja);box-shadow:0 0 6px rgba(255,159,28,.7)}
 .dot.lancamento{background:var(--azul-eletrico);box-shadow:0 0 6px rgba(31,107,255,.8)}
-.legenda{display:flex;align-items:center;gap:min(16px,3.6vw);font-size:min(17px,4.3vw);color:#fff;margin:12px 2px 12px}
-.legenda > span{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.legenda .dot{width:min(18px,4.6vw);height:min(18px,4.6vw)}
+.legenda{container-type:inline-size;margin:12px 0}
+.legenda-in{display:flex;align-items:center;justify-content:space-between;gap:2cqw;color:#fff;font-size:min(16px,4cqw);white-space:nowrap}
+.legenda-in > span{display:flex;align-items:center;gap:1.6cqw;min-width:0}
+.legenda .dot{width:min(16px,4.2cqw);height:min(16px,4.2cqw);flex:none}
 
 /* ---------- Painel sobreposto (entre o cabeçalho e a barra) ---------- */
 .sheet{position:fixed;left:0;right:0;top:calc(var(--cab-h) + var(--seg-topo));bottom:calc(var(--nav-h) + var(--seg-base) + 14px);background:rgba(2,8,30,.86);display:none;align-items:flex-start;justify-content:center;padding:14px 10px 18px;z-index:10}
@@ -3464,10 +3466,10 @@ async function renderCalendario() {
       h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: () => { mesCal = shiftMes(mesCal, -1); renderCalendario(); } }, icone('esq')),
       h('div', { class: 'mes-pilula' }, icone('calendario'), h('strong', { text: rotuloMes(mesCal) })),
       h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', onclick: () => { mesCal = shiftMes(mesCal, 1); renderCalendario(); } }, icone('dir'))),
-    h('div', { class: 'legenda' },
-      h('span', {}, h('span', { class: 'dot completa' }), ' Completa'),
-      h('span', {}, h('span', { class: 'dot pendencia' }), ' Pendência'),
-      h('span', {}, h('span', { class: 'dot lancamento' }), ' Lançamento')),
+    h('div', { class: 'legenda' }, h('div', { class: 'legenda-in' },
+      h('span', {}, h('span', { class: 'dot completa' }), 'Completa'),
+      h('span', {}, h('span', { class: 'dot pendencia' }), 'Pendência'),
+      h('span', {}, h('span', { class: 'dot lancamento' }), 'Lançamento'))),
     h('div', { class: 'cal-grid' }, ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => h('div', { class: 'cal-sem', text: x }))),
     h('div', { class: 'cal-grid' }, cel));
 }
