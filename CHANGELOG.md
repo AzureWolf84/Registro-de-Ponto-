@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.3.0 — 2026-12-20
+
+Doze funções novas: saída prevista em tempo real, projeção e vencimentos do banco, feriados automáticos, trava de batida duplicada, cópia fora do navegador, fechamento mensal com conferência, alarme dinâmico de saída, batida por posto (NFC/QR), livro encadeado por hash com verificação de integridade, pacote de prova (ZIP), valor em R$ das horas e mesclagem de backups entre aparelhos. Banco de dados v8. Regras de negócio inalteradas.
+
 ## v2.1.1 — 2026-12-20
 
 Contornos neon azuis reforçados e fundo do porto visível em todas as telas, fiéis às artes conceituais. Regras de negócio e dados inalterados.
