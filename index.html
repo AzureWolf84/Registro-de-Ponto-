@@ -488,6 +488,29 @@ th{color:var(--muted);font-weight:600}
 .splash-nome{font-size:24px;font-weight:600;margin:0;letter-spacing:.3px}
 .splash-versao{margin-top:6px;font-size:14px;opacity:.85}
 @media (prefers-reduced-motion: reduce){.splash-anel{animation:none;display:none}}
+
+/* ---------- Neon azul e fundo do porto (refinamento fiel às artes) ---------- */
+:root{
+  --borda-neon:2px solid rgba(96,180,255,.97);
+  --brilho:0 0 0 1px rgba(30,110,255,.55),0 0 9px 1px rgba(60,160,255,.9),0 0 24px 3px rgba(30,110,255,.55),inset 0 0 12px rgba(80,170,255,.38);
+  --brilho-forte:0 0 0 1px rgba(40,120,255,.7),0 0 14px 2px rgba(80,180,255,.95),0 0 34px 6px rgba(30,110,255,.6),inset 0 0 14px rgba(100,190,255,.45);
+  --brilho-leve:0 0 7px 1px rgba(60,160,255,.8),inset 0 0 8px rgba(70,160,255,.3);
+  --grad-painel:linear-gradient(180deg,rgba(18,56,160,.74) 0%,rgba(8,28,92,.82) 55%,rgba(4,16,60,.88) 100%);
+}
+html{background:#030d2e}
+body{background:transparent}
+body::before{
+  background:
+    radial-gradient(ellipse 90% 40% at 50% 0%,rgba(31,107,255,.45),transparent 70%),
+    linear-gradient(180deg,rgba(3,13,46,.92) 0%,rgba(3,13,46,.55) 38%,rgba(3,13,46,.12) 70%,rgba(3,13,46,.35) 100%),
+    url('fundo-porto.webp') 62% bottom/auto 58% no-repeat,
+    linear-gradient(180deg,#0a2a8a 0%,#061a52 45%,#030d2e 100%)}
+.sec-card,.just-row,.lanc-card,.cfg-campo,.sec-card.jornada .dow,.decl-card,.drawer-box button,.pill,.cal-sem{border-width:2px;border-color:rgba(96,180,255,.95)}
+.sec-card.jornada .dow,.cfg-campo,.just-row,.cal-sem{box-shadow:var(--brilho-leve)}
+.cal-cell{border-width:2px;border-color:rgba(100,185,255,.95);box-shadow:var(--brilho-leve)}
+.cal-cell.vazio{box-shadow:none;border-color:rgba(86,160,255,.4)}
+.cal-cell.hoje{box-shadow:0 0 16px 3px rgba(90,200,255,.95),inset 0 0 12px rgba(90,200,255,.45)}
+input,select,textarea{border-color:rgba(96,180,255,.85)}
 </style>
 </head>
 <body>
