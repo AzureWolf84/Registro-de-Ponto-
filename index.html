@@ -963,6 +963,7 @@ const validarBackup = async textoArquivo => {
     if (new Set(d[c].map(x => x.id)).size !== d[c].length) return { ok: false, msg: `IDs repetidos em ${c}.` };
   }
   if (d.fechamentos !== undefined && !Array.isArray(d.fechamentos)) return { ok: false, msg: 'Coleção inválida: fechamentos.' };
+  if (d.cadeia !== undefined && !Array.isArray(d.cadeia)) return { ok: false, msg: 'Coleção inválida: cadeia.' };
   if (!d.config || d.config.id !== 'principal' || !Array.isArray(d.config.versoes)) {
     return { ok: false, msg: 'Configuração ausente ou inválida.' };
   }
@@ -1579,6 +1580,140 @@ const compararFechamento = (app, empresa) => {
 };
 const mesFechadoEm = (fechamentos, data) =>
   fechamentos.find(f => f.status === 'fechado' && f.ym === data.slice(0, 7)) || null;
+
+/* Alarme dinâmico de saída: avisa `antecedenciaMin` antes da saída prevista, uma vez por dia */
+const deveAlarmarSaida = (dia, cfg, data, agoraMin, jaTocou) => {
+  const a = cfg.alarmeSaida;
+  if (!a || !a.ativo || jaTocou) return false;
+  const sp = saidaPrevista(dia, cfg, data, agoraMin);
+  if (!sp) return false;
+  const alvo = sp.cumprir - (a.antecedenciaMin ?? 10);
+  return agoraMin >= alvo && agoraMin < sp.cumprir + 120;
+};
+/* Postos (NFC/QR): só vale código cadastrado */
+const postoPorCodigo = (cfg, codigo) => (cfg.postos || []).find(p => p.codigo === codigo) || null;
+
+/* Livro encadeado por hash (cada entrada inclui o hash da anterior): qualquer alteração fora do app aparece na verificação */
+const GENESE = '0'.repeat(64);
+const estavel = v => Array.isArray(v) ? '[' + v.map(estavel).join(',') + ']'
+  : (v && typeof v === 'object') ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + estavel(v[k])).join(',') + '}'
+  : JSON.stringify(v ?? null);
+const resumoBatida = b => ({ id: b.id, data: b.data, tipo: b.tipo, hora: b.hora, origem: b.origem || '', posto: b.posto || '' });
+const hashEntrada = (e, sha) => sha(`${e.seq}|${e.em}|${e.acao}|${e.batidaId || ''}|${e.prev}|${estavel(e.dados ?? e.estado ?? null)}`);
+const novaEntrada = async (ultimo, item, sha, em) => {
+  const e = { seq: (ultimo ? ultimo.seq : 0) + 1, em, acao: item.acao, batidaId: item.batidaId || '', prev: ultimo ? ultimo.hash : GENESE };
+  if (item.dados) e.dados = item.dados;
+  if (item.estado) e.estado = item.estado;
+  if (item.motivo) e.motivo = item.motivo;
+  e.hash = await hashEntrada(e, sha);
+  return e;
+};
+const reproduzirLivro = entradas => {
+  const estado = new Map();
+  for (const e of entradas) {
+    if (e.acao === 'reancora') { estado.clear(); (e.estado || []).forEach(x => estado.set(x.id, { ...x })); }
+    else if (e.acao === 'criou' || e.acao === 'editou') estado.set(e.batidaId, { id: e.batidaId, ...e.dados });
+    else if (e.acao === 'excluiu') estado.delete(e.batidaId);
+  }
+  return estado;
+};
+const CAMPOS_COMPARA = ['data', 'tipo', 'hora', 'origem', 'posto'];
+const verificarLivro = async (entradasBrutas, batidasAtuais, sha) => {
+  const entradas = [...entradasBrutas].sort((a, b) => a.seq - b.seq);
+  const r = { ok: true, entradas: entradas.length, hashFinal: entradas.length ? entradas.at(-1).hash : GENESE, quebra: null, divergencias: [], reancoras: [] };
+  let anterior = null;
+  for (let i = 0; i < entradas.length; i++) {
+    const e = entradas[i];
+    if (e.seq !== i + 1) { r.quebra = { seq: e.seq, motivo: 'entrada ausente ou fora de ordem' }; break; }
+    if (e.prev !== (anterior ? anterior.hash : GENESE)) { r.quebra = { seq: e.seq, motivo: 'encadeamento rompido' }; break; }
+    if ((await hashEntrada(e, sha)) !== e.hash) { r.quebra = { seq: e.seq, motivo: 'conteúdo da entrada foi alterado' }; break; }
+    if (e.acao === 'reancora') r.reancoras.push({ seq: e.seq, em: e.em, motivo: e.motivo || '' });
+    anterior = e;
+  }
+  if (r.quebra) { r.ok = false; return r; }
+  const estado = reproduzirLivro(entradas);
+  const atuais = new Map(batidasAtuais.map(b => [b.id, b]));
+  for (const [id, esperado] of estado) {
+    const a = atuais.get(id);
+    if (!a) { r.divergencias.push({ id, data: esperado.data, tipo: esperado.tipo, problema: 'batida registrada no livro não existe mais' }); continue; }
+    const dif = CAMPOS_COMPARA.filter(c => (a[c] || '') !== (esperado[c] || ''));
+    if (dif.length) r.divergencias.push({ id, data: a.data, tipo: a.tipo, problema: `alterada fora do app (${dif.join(', ')})` });
+  }
+  for (const [id, a] of atuais) {
+    if (!estado.has(id)) r.divergencias.push({ id, data: a.data, tipo: a.tipo, problema: 'batida sem registro no livro' });
+  }
+  r.estado = estado;
+  r.ok = r.divergencias.length === 0;
+  return r;
+};
+
+
+/* Valor em R$ das horas do mês (estimativa; não substitui holerite). Extras em domingo/feriado sem jornada: adicional maior;
+   demais extras: adicional comum. DSR sobre as extras comuns = valor das extras / dias úteis × domingos e feriados (Súmula 172 TST). */
+const REMUNERACAO_PADRAO = { salario: 0, divisor: 220, adicionalExtra: 50, adicionalDomFer: 100 };
+const calcularValorMes = (cfg, ym, batidas, hojeStr) => {
+  const r = { ...REMUNERACAO_PADRAO, ...(cfg.remuneracao || {}) };
+  const out = { configurado: r.salario > 0, horaNormal: 0, min50: 0, min100: 0, valor50: 0, valor100: 0, dsr: 0, diasUteis: 0, descansos: 0, total: 0, bancoMin: 0, valorBancoSimples: 0 };
+  if (!(r.salario > 0) || !(r.divisor > 0)) return out;
+  const hora = r.salario / r.divisor;
+  out.horaNormal = hora;
+  const ano = +ym.slice(0, 4);
+  const feriados = new Set(listaFeriados(cfg, ano, ano).map(f => f.data));
+  const porDia = {};
+  batidas.forEach(b => { if (b.data.startsWith(ym)) (porDia[b.data] ??= []).push(b); });
+  const [y, m] = ym.split('-').map(Number);
+  const n = new Date(y, m, 0).getDate();
+  for (let i = 1; i <= n; i++) {
+    const d = `${ym}-${String(i).padStart(2, '0')}`;
+    const descanso = diaDaSemana(d) === 0 || feriados.has(d);
+    if (descanso) out.descansos++; else out.diasUteis++;
+    if (d > hojeStr || !porDia[d]) continue;
+    const c = calcularDia(porDia[d], cfg, d);
+    out.bancoMin += c.banco;
+    if (!c.extra) continue;
+    const semJornada = !jornadaDoDia(cfg, d).jornada;
+    if (descanso && semJornada) out.min100 += c.extra; else out.min50 += c.extra;
+  }
+  const centavos = v => Math.round(v * 100) / 100;
+  out.valor50 = centavos(out.min50 / 60 * hora * (1 + r.adicionalExtra / 100));
+  out.valor100 = centavos(out.min100 / 60 * hora * (1 + r.adicionalDomFer / 100));
+  out.dsr = out.diasUteis ? centavos(out.valor50 / out.diasUteis * out.descansos) : 0;
+  out.total = centavos(out.valor50 + out.valor100 + out.dsr);
+  out.valorBancoSimples = centavos(out.bancoMin / 60 * hora);
+  return out;
+};
+
+/* Mesclagem de backups (celular ↔ PC): classifica o que é novo, o que já existe e o que conflita. Nada é decidido às cegas. */
+const chaveBatidaMescla = b => [b.data, b.tipo, b.hora, b.origem || '', b.posto || '', b.justificativaId || ''].join('|');
+const chaveGenerica = x => estavel(Object.fromEntries(Object.entries(x).filter(([k]) => !['anexos', 'foto', 'temFoto', 'atualizadoEm', 'aparelho'].includes(k))));
+const planejarMesclagem = (locais, importadas, opcoes = {}) => {
+  const chave = opcoes.chave || chaveGenerica;
+  const porId = new Map(locais.map(x => [x.id, x]));
+  const porSlot = new Map(opcoes.slot ? locais.map(x => [x.data + '|' + x.tipo, x]) : []);
+  const plano = { novas: [], iguais: 0, conflitos: [], ignoradas: 0 };
+  for (const imp of importadas) {
+    const l = porId.get(imp.id);
+    if (l) {
+      if (chave(l) === chave(imp)) plano.iguais++;
+      else plano.conflitos.push({ motivo: 'mesmo registro com conteúdo diferente nos dois lados', local: l, importada: imp });
+      continue;
+    }
+    if (opcoes.slot) {
+      const sl = porSlot.get(imp.data + '|' + imp.tipo);
+      if (sl) {
+        if (sl.hora === imp.hora) plano.iguais++;
+        else if (plano.novas.includes(sl)) plano.ignoradas++;
+        else plano.conflitos.push({ motivo: 'mesmo tipo de batida no mesmo dia, com horas diferentes', local: sl, importada: imp });
+        continue;
+      }
+      porSlot.set(imp.data + '|' + imp.tipo, imp);
+    }
+    plano.novas.push(imp);
+  }
+  return plano;
+};
+/* Sugestão padrão para um conflito: o lado alterado por último; sem carimbo nos dois lados, mantém o local */
+const ladoMaisRecente = c => (c.local.atualizadoEm && c.importada.atualizadoEm && c.importada.atualizadoEm > c.local.atualizadoEm ? 'arquivo' : 'local');
 /*FUNC-FIM*/
 
 
@@ -1675,7 +1810,7 @@ function pedirFoto(cb, aoCapturar) { abrirCamera(cb, aoCapturar); }
 let db;
 function abrirDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('ponto-db', 7);
+    const r = indexedDB.open('ponto-db', 8);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('batidas')) {
@@ -1705,6 +1840,9 @@ function abrirDB() {
       if (!d.objectStoreNames.contains('fechamentos')) {
         d.createObjectStore('fechamentos', { keyPath: 'id' });   /* fechamento mensal (id = AAAA-MM) */
       }
+      if (!d.objectStoreNames.contains('cadeia')) {
+        d.createObjectStore('cadeia', { keyPath: 'seq' });   /* livro encadeado por hash das batidas */
+      }
       if (!d.objectStoreNames.contains('handles')) {
         d.createObjectStore('handles', { keyPath: 'id' });   /* pasta escolhida para a cópia externa (só neste aparelho) */
       }
@@ -1728,7 +1866,11 @@ function abrirDB() {
 }
 const store = (nome, modo = 'readonly') => db.transaction(nome, modo).objectStore(nome);
 const pedido = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-const salvar = (nome, obj) => pedido(store(nome, 'readwrite').put(nome === 'config' ? semExcecoesAuto(obj) : obj));
+const idAparelho = () => {
+  try { let v = localStorage.getItem('ponto-aparelho'); if (!v) { v = Math.random().toString(36).slice(2, 10); localStorage.setItem('ponto-aparelho', v); } return v; } catch { return 'sem-id'; }
+};
+const CARIMBADOS = ['batidas', 'lancamentos', 'justificativas'];
+const salvar = (nome, obj) => pedido(store(nome, 'readwrite').put(nome === 'config' ? semExcecoesAuto(obj) : CARIMBADOS.includes(nome) ? { ...obj, atualizadoEm: new Date().toISOString(), aparelho: idAparelho() } : obj));
 const remover = (nome, id) => pedido(store(nome, 'readwrite').delete(id));
 const listarStore = nome => pedido(store(nome).getAll());
 const batidasDoDia = d => pedido(store('batidas').index('data').getAll(d));
@@ -1736,11 +1878,73 @@ const todasBatidas = () => pedido(store('batidas').getAll());
 const fotoDaBatida = async id => (await pedido(store('fotos').get(id)))?.blob || null;
 const gravarBatida = async b => {
   const { foto, ...resto } = b;
+  const existia = !!(await pedido(store('batidas').get(b.id)));
   await salvar('batidas', { ...resto, temFoto: !!foto });
   if (foto) await salvar('fotos', { id: b.id, blob: foto });
   else await remover('fotos', b.id);
+  await anotarNoLivro(existia ? 'editou' : 'criou', b, foto).catch(() => {});
   avisarOutrasAbas();
 };
+
+/* Livro encadeado: nunca bloqueia a batida; se falhar, a verificação aponta a batida sem registro */
+const shaBlob = async blob => {
+  try {
+    const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+    return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+  } catch { return ''; }
+};
+let filaLivro = Promise.resolve();
+const comTravaLivro = fn => {
+  const rodar = () => (navigator.locks?.request ? navigator.locks.request('ponto-livro', fn) : fn());
+  const p = filaLivro.then(rodar, rodar);
+  filaLivro = p.catch(() => {});
+  return p;
+};
+const ultimaEntradaLivro = () => new Promise((res, rej) => {
+  const r = store('cadeia').openCursor(null, 'prev');
+  r.onsuccess = () => res(r.result ? r.result.value : null);
+  r.onerror = () => rej(r.error);
+});
+const anexarAoLivro = item => comTravaLivro(async () => {
+  const e = await novaEntrada(await ultimaEntradaLivro(), item, sha256Hex, new Date().toISOString());
+  await salvar('cadeia', e);
+  return e;
+});
+const anotarNoLivro = async (acao, b, foto) => {
+  const dados = resumoBatida(b);
+  delete dados.id;
+  if (foto) dados.fotoSha = await shaBlob(foto);
+  await anexarAoLivro({ acao, batidaId: b.id, dados });
+};
+const anotarExclusaoNoLivro = b => anexarAoLivro({ acao: 'excluiu', batidaId: b.id }).catch(() => {});
+/* Reancora o livro no estado atual (importação, restauração, mesclagem ou migração): fica visível na verificação */
+const reancorarLivro = async motivo => {
+  const estado = (await todasBatidas()).map(resumoBatida);
+  return anexarAoLivro({ acao: 'reancora', motivo, estado });
+};
+const migrarLivro = async () => {
+  if ((await ultimaEntradaLivro()) || !(await todasBatidas()).length) return;
+  await reancorarLivro('primeira versão do livro (batidas já existentes)');
+};
+async function verificarIntegridade() {
+  const entradas = await listarStore('cadeia');
+  const batidas = await todasBatidas();
+  const r = await verificarLivro(entradas, batidas, sha256Hex);
+  if (r.estado) {
+    /* fotos: compara o hash guardado no livro com a foto atual */
+    for (const [id, esperado] of r.estado) {
+      if (!esperado.fotoSha) continue;
+      const blob = await fotoDaBatida(id);
+      if (!blob || (await shaBlob(blob)) !== esperado.fotoSha) {
+        const b = batidas.find(x => x.id === id);
+        r.divergencias.push({ id, data: b?.data || esperado.data, tipo: esperado.tipo, problema: 'foto diferente da registrada no livro' });
+      }
+    }
+    delete r.estado;
+    r.ok = r.divergencias.length === 0;
+  }
+  return r;
+}
 /* Gravações em sequência: uma de cada vez nesta aba e uma aba por vez no aparelho (evita batida duplicada) */
 let filaGravacao = Promise.resolve();
 const comTrava = fn => {
@@ -1890,6 +2094,7 @@ async function renderInicio() {
     btnBanco('grafico', 'Jornada e banco de horas', abrirConfiguracoes),
     btnBanco('ampulheta', 'Projeção e vencimentos', abrirProjecao),
     btnBanco('cadeado', 'Fechamento mensal', abrirFechamento),
+    btnBanco('moedas', 'Valor das horas (R$)', abrirValorHoras),
     btnBanco('sino', 'Alarmes e lembretes', abrirAlarmes),
     btnBanco('arquivo', 'Relatórios e backup', abrirRelatorios)
   ].filter(Boolean));
@@ -2014,9 +2219,13 @@ async function gravarBatidaCameraTravada(blob, motivo, motivoEnt) {
   const aberto = await checarMesAberto(hoje());
   if (!aberto.ok) throw new Error(aberto.msg);
   const dia = await batidasDoDia(hoje());
+  const cfgPosto = await obterConfig();
+  const posto = postoAtivo(cfgPosto);
+  if (cfgPosto.exigirPosto && !posto) throw new Error('Aproxime o celular da etiqueta (ou escaneie o QR) do posto para bater o ponto.');
   const nova = {
     id: gerarId(ctx.tipo), data: hoje(), hora: ctx.hora, tipo: ctx.tipo,
     origem: 'camera', foto: blob, justificativaId: null, observacao: '',
+    ...(posto ? { posto: posto.nome, postoCodigo: posto.codigo } : {}),
     motivoSaida: ctx.tipo === 'saida' ? motivo : '',
     motivoEntrada: ctx.tipo === 'entrada' ? motivoEnt : '',
     criadoEm: new Date().toISOString()
@@ -2032,7 +2241,7 @@ async function gravarBatidaCameraTravada(blob, motivo, motivoEnt) {
   const motivoTxt = nova.motivoSaida || nova.motivoEntrada;
   const pendente = nova.pendenteMotivo || nova.pendenteMotivoEntrada;
   const detalhe = motivoTxt ? `: ${motivoTxt}` : (pendente ? ' · motivo pendente' : '');
-  await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(nova.hora)} (câmera)${detalhe}`);
+  await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(nova.hora)} (câmera${nova.posto ? ', posto ' + nova.posto : ''})${detalhe}`);
 }
 
 /* Registro manual */
@@ -2351,6 +2560,9 @@ async function abrirAlarmes() {
   };
   const alarme = interruptor('Alarme do retorno do intervalo',
     'Toca no horário previsto do retorno, uma vez por dia, quando a saída para o intervalo foi registrada e o retorno ainda não.', !!cfg.alarmeRetorno, 'historico');
+  const alarmeSaida = interruptor('Alarme de saída',
+    'Toca antes da saída prevista, que se ajusta ao seu atraso e ao intervalo realmente usado. Uma vez por dia.', !!cfg.alarmeSaida?.ativo, 'relogio');
+  const antecSaida = h('input', { type: 'number', min: '0', max: '120', step: '5', value: String(cfg.alarmeSaida?.antecedenciaMin ?? 10) });
   const lembretes = interruptor('Lembretes de batida',
     'Avisam no horário previsto quando uma batida ainda não foi registrada. Dependem do navegador: com o app fechado ou o celular bloqueado, podem não tocar.', !!cfg.lembretes?.ativos, 'sino');
   const almoco = h('input', { type: 'number', min: '1', step: '0.5', value: String(cfg.lembretes?.almocoAposHoras ?? 4) });
@@ -2410,15 +2622,18 @@ async function abrirAlarmes() {
     const horas = parseFloat(almoco.value);
     if (!horas || horas <= 0) return erroSheet('Informe as horas de trabalho até o intervalo.');
     if (selFonte.value === 'arquivo' && !novoArquivo && !nomeArq) return erroSheet('Escolha um arquivo de som ou outra opção de som.');
-    if ((alarme.c.checked || lembretes.c.checked || selFonte.value === 'sistema') && 'Notification' in window && Notification.permission === 'default') {
+    if ((alarme.c.checked || alarmeSaida.c.checked || lembretes.c.checked || selFonte.value === 'sistema') && 'Notification' in window && Notification.permission === 'default') {
       try { await Notification.requestPermission(); } catch { /* sem notificação */ }
     }
     if (novoArquivo) {
       await salvar('sons', { id: 'alarme', blob: novoArquivo, nome: nomeArq });
       bufferArquivo = novoBuffer;
     }
+    const antec = parseInt(antecSaida.value, 10);
+    if (isNaN(antec) || antec < 0 || antec > 120) return erroSheet('Antecedência da saída deve estar entre 0 e 120 minutos.');
     await salvar('config', {
       ...cfg,
+      alarmeSaida: { ativo: alarmeSaida.c.checked, antecedenciaMin: antec },
       alarmeRetorno: alarme.c.checked,
       lembretes: { ativos: lembretes.c.checked, almocoAposHoras: horas },
       som: lerSom()
@@ -2430,6 +2645,8 @@ async function abrirAlarmes() {
   abrirSheet('Alarmes e lembretes', h('div', {},
     h('div', { class: 'sec-card' },
       alarme.el,
+      alarmeSaida.el,
+      campoIco('relogio', 'Avisar quantos minutos antes da saída', antecSaida),
       lembretes.el,
       campoIco('relogio', 'Horas de trabalho até o intervalo', almoco)),
     h('div', { class: 'sec-card' },
@@ -2545,7 +2762,8 @@ async function abrirConfiguracoes() {
         h('span', { class: 'tempo' }, icone('relogio'), exIni), h('span', { class: 'tempo' }, icone('relogio'), exFim)),
       h('button', { class: 'btn sec ico-btn', type: 'button', onclick: salvarExcecao }, icone('disquete'), h('span', { text: 'Salvar exceção' })),
       ...excecoesLista),
-    blocoFeriados(cfg)
+    blocoFeriados(cfg),
+    blocoPostos(cfg)
   ), 'balanca');
 }
 
@@ -2788,6 +3006,7 @@ async function abrirEdicao(id) {
     await criarCopia('antes de excluir batida');
     await remover('batidas', b.id);
     await remover('fotos', b.id);
+    await anotarExclusaoNoLivro(b);
     await atualizarPendenteSaida(b.data);
     await auditar('excluiu', 'batida', b.id, `${nomeTipo(b.tipo)} ${hm(b.hora)}`);
     fecharSheet();
@@ -3092,6 +3311,7 @@ const restaurarCopia = async id => {
     tx.onabort = () => rej(tx.error || new Error('restauração cancelada'));
   });
   await auditar('restaurou', 'copia', 'sistema', `cópia de ${quando}`);
+  await reancorarLivro(`restauração da cópia de ${quando}`).catch(() => {});
   fecharSheet();
   await renderInicio();
   mostrarErro(anexosPerdidos ? `Cópia restaurada. ${anexosPerdidos} anexo(s) de lançamentos apagados não voltam.` : 'Cópia restaurada.');
@@ -3117,7 +3337,8 @@ async function montarBackup() {
     lancamentos,
     auditoria: await listarStore('auditoria'),
     config: semExcecoesAuto(cfg),
-    fechamentos: await listarStore('fechamentos')
+    fechamentos: await listarStore('fechamentos'),
+    cadeia: await listarStore('cadeia')
   };
   const texto = JSON.stringify(dados);
   const envelope = {
@@ -3157,6 +3378,7 @@ async function importarBackup(arquivo) {
   await criarCopia('antes de importar backup');
   const nomes = ['batidas', 'fotos', 'justificativas', 'lancamentos', 'auditoria', 'config'];
   if (Array.isArray(d.fechamentos)) nomes.push('fechamentos');
+  if (Array.isArray(d.cadeia)) nomes.push('cadeia');
   const tx = db.transaction(nomes, 'readwrite');
   nomes.forEach(n => tx.objectStore(n).clear());
   batidas.forEach(b => {
@@ -3168,6 +3390,7 @@ async function importarBackup(arquivo) {
   lancs.forEach(l => tx.objectStore('lancamentos').put(l));
   d.auditoria.forEach(a => tx.objectStore('auditoria').put(a));
   if (Array.isArray(d.fechamentos)) d.fechamentos.forEach(f => tx.objectStore('fechamentos').put(f));
+  if (Array.isArray(d.cadeia)) d.cadeia.forEach(e => tx.objectStore('cadeia').put(e));
   tx.objectStore('config').put(semExcecoesAuto(d.config));
   await new Promise((res, rej) => {
     tx.oncomplete = res;
@@ -3175,6 +3398,7 @@ async function importarBackup(arquivo) {
     tx.onabort = () => rej(tx.error || new Error('importação cancelada'));
   });
   await auditar('importou', 'backup', 'sistema', `backup de ${quando}`);
+  await reancorarLivro(`importação do backup de ${quando}`).catch(() => {});
   fecharSheet();
   await renderInicio();
   mostrarErro('Backup importado com sucesso.');
@@ -3274,6 +3498,12 @@ async function abrirRelatorios() {
     arq.value = '';
     if (f) await importarBackup(f);
   });
+  const arqMescla = h('input', { type: 'file', accept: '.json,application/json' });
+  arqMescla.addEventListener('change', async () => {
+    const f = arqMescla.files[0];
+    arqMescla.value = '';
+    if (f) await mesclarBackup(f).catch(e => erroSheet(String(e.message || e)));
+  });
   const lembrete = h('input', { type: 'number', min: '1', value: String(cfg.lembreteBackupDias ?? 30) });
   const copias = (await listarStore('snapshots')).sort((a, b) => (a.em < b.em ? 1 : -1));
   const blocoExterno = await blocoCopiaExterna(cfg);
@@ -3296,8 +3526,10 @@ async function abrirRelatorios() {
       h('div', { class: 'muted', text: 'Seus dados ficam somente neste aparelho. Nenhuma informação é enviada para servidores.' }),
       h('div', { class: 'muted', style: 'margin-top:6px', text: 'O backup inclui batidas, fotos, lançamentos, anexos, justificativas, configuração e histórico. A importação substitui os dados atuais.' }),
       h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: exportarBackup }, icone('nuvem'), h('span', { text: 'Exportar backup (json)' })),
-      campo('Importar backup (json)', arq)),
+      campo('Importar backup (json) — substitui tudo', arq),
+      campo('Mesclar backup de outro aparelho (json) — acrescenta sem apagar', arqMescla)),
     blocoExterno,
+    blocoIntegridade(),
     h('div', { class: 'sec-card' },
       h('h3', { class: 'sec-h' }, icone('historico'), 'Cópias automáticas no aparelho'),
       h('div', { class: 'muted', text: 'Criadas todo dia e antes de excluir batida, importar backup ou alterar jornada. Ficam neste aparelho; para proteger contra perda do aparelho, exporte o .json.' }),
@@ -3315,6 +3547,209 @@ async function abrirRelatorios() {
         await renderInicio();
       } }, icone('disquete'), h('span', { text: 'Salvar lembrete' }))))
   , 'moedas');
+}
+
+/* ---------- Integridade das batidas (livro encadeado) e pacote de prova ---------- */
+const fmtDataBR = d => d ? d.split('-').reverse().join('/') : '';
+const blocoIntegridade = () => {
+  const saida = h('div', { style: 'margin-top:10px' });
+  const status = h('div', { class: 'muted', text: 'Cada batida criada, editada ou excluída é registrada num livro encadeado por hash (SHA-256). Alterações feitas fora do app são detectadas.' });
+  const rodar = async () => {
+    saida.replaceChildren(h('div', { class: 'muted', text: 'Verificando…' }));
+    const r = await verificarIntegridade();
+    const itens = [];
+    if (r.quebra) itens.push(h('div', { class: 'tag alerta', text: `Cadeia quebrada na entrada nº ${r.quebra.seq}: ${r.quebra.motivo}.` }));
+    else itens.push(h('div', { class: 'proj-linha' }, h('span', { text: 'Cadeia' }), h('b', { text: `íntegra · ${r.entradas} registros` })));
+    if (!r.quebra) itens.push(h('div', { class: r.divergencias.length ? 'tag alerta' : 'proj-linha', text: r.divergencias.length ? `${r.divergencias.length} batida(s) não conferem com o livro:` : 'Todas as batidas conferem com o livro.' }));
+    r.divergencias.slice(0, 30).forEach(d => itens.push(h('div', { class: 'muted', text: `${fmtDataBR(d.data)} · ${nomeTipo(d.tipo)} · ${d.problema}` })));
+    if (r.reancoras.length) itens.push(h('div', { class: 'muted', style: 'margin-top:6px', text: `Reancoragens (importação, restauração ou mesclagem): ${r.reancoras.map(x => `#${x.seq} em ${new Date(x.em).toLocaleDateString('pt-BR')}`).join(', ')}. Nelas, o livro passa a valer a partir do estado importado.` }));
+    itens.push(h('div', { class: 'muted', style: 'margin-top:6px;word-break:break-all', text: `Hash final: ${r.hashFinal}` }));
+    saida.replaceChildren(...itens);
+  };
+  return h('div', { class: 'sec-card' },
+    h('h3', { class: 'sec-h' }, icone('cadeado'), 'Integridade das batidas'),
+    status,
+    h('button', { class: 'btn sec ico-btn', type: 'button', style: 'margin-top:8px', onclick: () => rodar().catch(e => erroSheet(String(e.message || e))) }, icone('confere'), h('span', { text: 'Verificar integridade' })),
+    h('button', { class: 'btn amarelo ico-btn', type: 'button', style: 'margin-top:8px', onclick: () => abrirPacoteProva() }, icone('pasta'), h('span', { text: 'Pacote de prova (ZIP)' })),
+    saida);
+};
+
+async function abrirPacoteProva() {
+  const hojeYM = hoje().slice(0, 7);
+  const de = h('input', { type: 'month', value: shiftMes(hojeYM, -1), max: hojeYM });
+  const ate = h('input', { type: 'month', value: hojeYM, max: hojeYM });
+  const comFotos = h('input', { type: 'checkbox', checked: true });
+  const gerar = async () => {
+    if (!de.value || !ate.value || de.value > ate.value) return erroSheet('Período inválido.');
+    erroSheet('');
+    const enc = new TextEncoder();
+    const emPeriodo = d => d.slice(0, 7) >= de.value && d.slice(0, 7) <= ate.value;
+    const cfg = await obterConfig();
+    const batidas = (await todasBatidas()).filter(b => emPeriodo(b.data)).sort((a, b) => (a.data + a.hora < b.data + b.hora ? -1 : 1));
+    const integ = await verificarIntegridade();
+    const lancs = (await listarStore('lancamentos')).filter(l => emPeriodo(l.data)).map(l => ({ ...l, anexos: (l.anexos || []).map(a => ({ nome: a.nome, mime: a.mime })) }));
+    const just = await listarStore('justificativas');
+    const audit = (await listarStore('auditoria')).filter(a => !a.em || emPeriodo(String(a.em).slice(0, 10)));
+    const livro = await listarStore('cadeia');
+    const arquivos = [];
+    const add = (nome, texto) => arquivos.push({ nome, dados: enc.encode(texto) });
+    add('batidas.json', JSON.stringify(batidas, null, 1));
+    add('livro-encadeado.json', JSON.stringify(livro, null, 1));
+    add('historico-de-alteracoes.json', JSON.stringify(audit, null, 1));
+    add('lancamentos.json', JSON.stringify(lancs, null, 1));
+    add('justificativas.json', JSON.stringify(just, null, 1));
+    add('configuracao-jornada.json', JSON.stringify(semExcecoesAuto(cfg), null, 1));
+    let fotos = 0;
+    if (comFotos.checked) {
+      for (const b of batidas.filter(x => x.temFoto)) {
+        const blob = await fotoDaBatida(b.id);
+        if (blob) { arquivos.push({ nome: `fotos/${b.data}_${b.hora.replace(/:/g, '-')}_${b.id}.jpg`, dados: new Uint8Array(await blob.arrayBuffer()) }); fotos++; }
+      }
+    }
+    const linhas = batidas.map(b => `<tr><td>${fmtDataBR(b.data)}</td><td>${nomeTipo(b.tipo)}</td><td>${hm(b.hora)}</td><td>${b.origem || ''}</td><td>${b.posto || ''}</td></tr>`).join('');
+    add('relatorio.html', `<!doctype html><meta charset="utf-8"><title>Pacote de prova</title><style>body{font:14px sans-serif;margin:24px}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px 8px}</style><h1>Registro de ponto — pacote de prova</h1><p>Período: ${de.value} a ${ate.value}. Gerado em ${new Date().toLocaleString('pt-BR')}.</p><p>Integridade: ${integ.ok ? 'cadeia íntegra e batidas conferem' : 'ATENÇÃO — há divergências'}. Hash final: ${integ.hashFinal}</p><table><tr><th>Data</th><th>Tipo</th><th>Hora</th><th>Origem</th><th>Posto</th></tr>${linhas}</table>`);
+    add('LEIA-ME.txt', `PACOTE DE PROVA — Registro de Ponto\nPeríodo: ${de.value} a ${ate.value}\nGerado em: ${new Date().toISOString()}\nBatidas: ${batidas.length} · Fotos: ${fotos} · Registros no livro: ${integ.entradas}\nVerificação no momento da geração: ${integ.quebra ? 'CADEIA QUEBRADA na entrada ' + integ.quebra.seq : integ.divergencias.length ? integ.divergencias.length + ' divergência(s) entre livro e batidas' : 'cadeia íntegra, batidas conferem com o livro'}\nHash final da cadeia: ${integ.hashFinal}\n\nO livro encadeado liga cada registro ao anterior por SHA-256: alterar ou apagar qualquer registro rompe a cadeia dali em diante.\nEste app NÃO é um registrador eletrônico de ponto homologado (Portaria MTP 671/2021); o pacote é evidência pessoal e complementar, e não substitui o controle oficial do empregador.\nPara conferir: recalcule o SHA-256 de cada entrada de livro-encadeado.json conforme o campo "prev" e compare com "hash".\n`);
+    const zip = zipStore(arquivos);
+    await baixar(`pacote-de-prova_${de.value}_a_${ate.value}.zip`, zip, 'application/zip');
+    await auditar('exportou', 'pacote-prova', 'sistema', `${de.value} a ${ate.value}, ${batidas.length} batidas`);
+    erroSheet('');
+    mostrarErro(`Pacote gerado: ${batidas.length} batidas, ${fotos} fotos.`);
+  };
+  abrirSheet('Pacote de prova', h('div', {},
+    h('div', { class: 'muted', text: 'ZIP com batidas, livro encadeado, histórico de alterações, lançamentos, justificativas, jornada, fotos, relatório e resultado da verificação. Fica só neste aparelho até você compartilhar.' }),
+    campo('De', de), campo('Até', ate),
+    h('label', { class: 'cfg-campo' }, comFotos, h('span', { text: ' Incluir fotos' })),
+    h('button', { class: 'btn prim ico-btn', type: 'button', style: 'margin-top:10px', onclick: () => gerar().catch(e => erroSheet(String(e.message || e))) }, icone('pasta'), h('span', { text: 'Gerar ZIP' }))), 'pasta');
+}
+
+/* ---------- Valor em R$ das horas ---------- */
+const brl = v => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const lerNumeroBR = t => { const n = parseFloat(String(t).trim().replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+async function abrirValorHoras() {
+  const cfg = await obterConfig();
+  const r0 = { ...REMUNERACAO_PADRAO, ...(cfg.remuneracao || {}) };
+  const sal = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Ex.: 2.200,00', value: r0.salario ? r0.salario.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '' });
+  const div = h('input', { type: 'number', min: '1', value: String(r0.divisor) });
+  const ad50 = h('input', { type: 'number', min: '50', value: String(r0.adicionalExtra) });
+  const ad100 = h('input', { type: 'number', min: '50', value: String(r0.adicionalDomFer) });
+  const hojeYM = hoje().slice(0, 7);
+  const mes = h('input', { type: 'month', value: hojeYM, max: hojeYM });
+  const res = h('div', {});
+  const mostrar = async () => {
+    const c = await obterConfig();
+    const ym = mes.value || hojeYM;
+    const v = calcularValorMes(c, ym, await todasBatidas(), ym < hojeYM ? diasDoMes(ym).at(-1) : hoje());
+    if (!v.configurado) { res.replaceChildren(h('div', { class: 'muted', text: 'Informe o salário e salve para ver os valores.' })); return; }
+    const linha = (a, b2) => h('div', { class: 'proj-linha' }, h('span', { text: a }), h('b', { text: b2 }));
+    res.replaceChildren(
+      h('div', { class: 'sec-card' },
+        h('h3', { class: 'sec-h' }, icone('moedas'), `Estimativa de ${rotuloMes(ym)}`),
+        linha('Valor da hora normal', brl(v.horaNormal)),
+        linha(`Extras comuns (${hhmm(v.min50)}) com adicional`, brl(v.valor50)),
+        linha(`Extras em domingo/feriado (${hhmm(v.min100)}) com adicional`, brl(v.valor100)),
+        linha(`Reflexo no DSR (${v.descansos} descanso(s) / ${v.diasUteis} dias úteis)`, brl(v.dsr)),
+        h('div', { class: 'proj-linha' }, h('span', { text: 'Total estimado' }), h('b', { class: 'cred', text: brl(v.total) })),
+        h('div', { class: 'muted', style: 'margin-top:8px', text: `Banco de horas do mês: ${hhmm(v.bancoMin)} (≈ ${brl(v.valorBancoSimples)} a valor simples; se o prazo vencer sem compensação, o pagamento exige adicional mínimo de 50%).` })),
+      h('div', { class: 'sec-card muted', text: 'Estimativa a partir das suas batidas, não substitui o holerite. Não calcula reflexos em férias, 13º e FGTS (a jurisprudência do TST também reflete o DSR majorado nessas verbas), nem adicional noturno, insalubridade ou normas da sua convenção coletiva. Domingos/feriados só entram se os feriados automáticos estiverem ativos.' }));
+  };
+  const salvarCfg = async () => {
+    const s = lerNumeroBR(sal.value);
+    if (!(s > 0)) return erroSheet('Informe um salário válido.');
+    const d = parseInt(div.value, 10), a50 = parseFloat(ad50.value), a100 = parseFloat(ad100.value);
+    if (!(d > 0) || !(a50 >= 50) || !(a100 >= 50)) return erroSheet('Divisor deve ser positivo e os adicionais de hora extra, no mínimo 50% (CF, art. 7º, XVI).');
+    erroSheet('');
+    await salvar('config', { ...(await obterConfig()), remuneracao: { salario: s, divisor: d, adicionalExtra: a50, adicionalDomFer: a100 } });
+    await mostrar();
+  };
+  mes.addEventListener('change', mostrar);
+  abrirSheet('Valor das horas (R$)', h('div', {},
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('moedas'), 'Remuneração'),
+      h('div', { class: 'muted', text: 'Fica só neste aparelho (entra no backup .json, que passa a conter o salário).' }),
+      campo('Salário mensal (R$)', sal),
+      campo('Divisor de horas mensais (220 para 44 h/semana)', div),
+      campo('Adicional das horas extras comuns (%)', ad50),
+      campo('Adicional em domingo/feriado sem folga compensatória (%)', ad100),
+      h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => salvarCfg().catch(e => erroSheet(String(e.message || e))) }, icone('disquete'), h('span', { text: 'Salvar e calcular' }))),
+    campo('Mês', mes), res), 'moedas');
+  await mostrar();
+}
+
+/* ---------- Mesclar backup de outro aparelho ---------- */
+async function mesclarBackup(arquivo) {
+  const v = await validarBackup(await arquivo.text());
+  if (!v.ok) return erroSheet(v.msg);
+  const d = v.dados;
+  const [batidasL, lancsL, justsL] = await Promise.all([todasBatidas(), listarStore('lancamentos'), listarStore('justificativas')]);
+  /* justificativas: mesmo id ou mesmo nome = a mesma; as demais entram */
+  const nomeJ = new Map(justsL.map(j => [j.nome.trim().toLowerCase(), j.id]));
+  const idsJ = new Set(justsL.map(j => j.id));
+  const mapaJ = {}; const justNovas = [];
+  d.justificativas.forEach(j => {
+    if (idsJ.has(j.id)) { mapaJ[j.id] = j.id; return; }
+    const igual = nomeJ.get(j.nome.trim().toLowerCase());
+    if (igual) { mapaJ[j.id] = igual; return; }
+    mapaJ[j.id] = j.id; justNovas.push(j); idsJ.add(j.id); nomeJ.set(j.nome.trim().toLowerCase(), j.id);
+  });
+  const remapB = d.batidas.map(b => ({ ...b, justificativaId: b.justificativaId ? mapaJ[b.justificativaId] : b.justificativaId }));
+  const remapL = d.lancamentos.map(l => ({ ...l, justificativaId: mapaJ[l.justificativaId] }));
+  const pB = planejarMesclagem(batidasL, remapB, { slot: true, chave: chaveBatidaMescla });
+  const pL = planejarMesclagem(lancsL, remapL);
+  const escolhas = new Map();
+  const todosConf = [...pB.conflitos.map(c => ({ ...c, tipo: 'batida' })), ...pL.conflitos.map(c => ({ ...c, tipo: 'lancamento' }))];
+  const descB = x => `${fmtDataBR(x.data)} ${nomeTipo(x.tipo)} ${hm(x.hora)}`;
+  const descL = x => `${fmtDataBR(x.data)} · lançamento ${x.minutosCompensados ? 'compensação ' + hhmm(x.minutosCompensados) : 'sem compensação'}`;
+  const linhas = todosConf.map((c, i) => {
+    const sel = h('select', {}, h('option', { value: 'local', text: 'Manter o deste aparelho' }), h('option', { value: 'arquivo', text: 'Usar o do arquivo' }));
+    sel.value = ladoMaisRecente(c); escolhas.set(i, sel);
+    const [a, b2] = c.tipo === 'batida' ? [descB(c.local), descB(c.importada)] : [descL(c.local), descL(c.importada)];
+    return h('div', { class: 'sec-card' }, h('div', { class: 'tag alerta', text: c.motivo }),
+      h('div', { class: 'muted', text: `Aqui: ${a}` }), h('div', { class: 'muted', text: `Arquivo: ${b2}` }), sel);
+  });
+  const resumo = h('div', { class: 'sec-card' },
+    h('h3', { class: 'sec-h' }, icone('nuvem'), `Backup de ${new Date(v.geradoEm).toLocaleString('pt-BR')}`),
+    h('div', { class: 'proj-linha' }, h('span', { text: 'Batidas novas' }), h('b', { text: String(pB.novas.length) })),
+    h('div', { class: 'proj-linha' }, h('span', { text: 'Batidas já existentes' }), h('b', { text: String(pB.iguais) })),
+    h('div', { class: 'proj-linha' }, h('span', { text: 'Lançamentos novos' }), h('b', { text: String(pL.novas.length) })),
+    h('div', { class: 'proj-linha' }, h('span', { text: 'Conflitos a decidir' }), h('b', { text: String(todosConf.length) })),
+    h('div', { class: 'muted', style: 'margin-top:6px', text: 'Nada é apagado: a mesclagem só acrescenta o que falta e, nos conflitos, aplica a escolha abaixo. Meses já fechados não recebem alterações. Uma cópia automática é criada antes.' }));
+  const aplicar = async () => {
+    const copia = await criarCopia('antes de mesclar backup');
+    void copia;
+    let gravadas = 0, puladas = 0, atualizadas = 0, lancs = 0;
+    for (const j of justNovas) await salvar('justificativas', j);
+    const gravaBatida = async b => {
+      if (!(await checarMesAberto(b.data)).ok) { puladas++; return false; }
+      const { foto, ...resto } = b;
+      await gravarBatida({ ...resto, foto: foto ? dataUrlParaBlob(foto) : null });
+      return true;
+    };
+    for (const b of pB.novas) if (await gravaBatida(b)) gravadas++;
+    for (const l of pL.novas) {
+      if (!(await checarMesAberto(l.data)).ok) { puladas++; continue; }
+      await salvar('lancamentos', { ...l, anexos: l.anexos.map(a => ({ nome: a.nome, mime: a.mime, blob: dataUrlParaBlob(a.dados) })) });
+      lancs++;
+    }
+    for (const [i, c] of todosConf.entries()) {
+      if (escolhas.get(i).value !== 'arquivo') continue;
+      if (c.tipo === 'batida') {
+        if (!(await checarMesAberto(c.local.data)).ok || !(await checarMesAberto(c.importada.data)).ok) { puladas++; continue; }
+        await remover('batidas', c.local.id); await remover('fotos', c.local.id);
+        if (c.local.id !== c.importada.id) await anotarExclusaoNoLivro(c.local);
+        if (await gravaBatida(c.importada)) atualizadas++;
+      } else {
+        if (!(await checarMesAberto(c.importada.data)).ok) { puladas++; continue; }
+        await salvar('lancamentos', { ...c.importada, anexos: c.importada.anexos.map(a => ({ nome: a.nome, mime: a.mime, blob: dataUrlParaBlob(a.dados) })) });
+        atualizadas++;
+      }
+    }
+    await auditar('mesclou', 'backup', 'sistema', `${gravadas} batidas novas, ${lancs} lançamentos novos, ${atualizadas} conflitos resolvidos pelo arquivo, ${puladas} puladas`);
+    fecharSheet();
+    await renderInicio();
+    mostrarErro(`Mesclagem concluída: ${gravadas} batidas e ${lancs} lançamentos novos${atualizadas ? `, ${atualizadas} conflito(s) resolvido(s)` : ''}${puladas ? `, ${puladas} pulada(s) por mês fechado` : ''}.`);
+  };
+  abrirSheet('Mesclar backup', h('div', {}, resumo, ...linhas,
+    h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => aplicar().catch(e => erroSheet(String(e.message || e))) }, icone('confere'), h('span', { text: 'Aplicar mesclagem' }))), 'nuvem');
 }
 
 /* ---------- Projeção do banco, fechamento mensal, feriados e cópia externa ---------- */
@@ -3479,6 +3914,44 @@ function blocoFeriados(cfg) {
       `${formatarData(e.data)}: ${e.nome} `,
       h('button', { class: 'btn sec', type: 'button', text: 'Remover', onclick: () => { extras.splice(extras.indexOf(e), 1); return atualizar(); } }))),
     h('button', { class: 'btn prim ico-btn', type: 'button', onclick: atualizar }, icone('disquete'), h('span', { text: 'Salvar feriados' })));
+}
+
+/* Postos de batida (NFC/QR) */
+const linkDoPosto = codigo => `${location.origin}${location.pathname}?atalho=bater&posto=${codigo}`;
+function blocoPostos(cfg) {
+  const postos = [...(cfg.postos || [])];
+  const nome = h('input', { type: 'text', placeholder: 'Ex.: Portaria principal', maxlength: '40' });
+  const exigir = h('input', { type: 'checkbox', ...(cfg.exigirPosto ? { checked: true } : {}) });
+  const gravar = async () => {
+    const atual = await obterConfig();
+    await salvar('config', { ...atual, postos, exigirPosto: exigir.checked });
+    await auditar('editou', 'configuracao', 'principal', `postos: ${postos.length}, exigir posto: ${exigir.checked ? 'sim' : 'não'}`);
+    await abrirConfiguracoes();
+  };
+  const copiar = async codigo => {
+    const link = linkDoPosto(codigo);
+    try { await navigator.clipboard.writeText(link); erroSheet(''); alert('Link copiado.'); } catch { prompt('Copie o link do posto:', link); }
+  };
+  return h('div', { class: 'sec-card jornada' },
+    h('h3', { class: 'sec-h' }, icone('etiqueta'), 'Postos de batida (NFC ou QR)'),
+    h('div', { class: 'muted', text: 'Cada posto tem um link próprio. Grave o link numa etiqueta NFC (com qualquer app de gravação NFC) ou gere um QR a partir dele. Ao encostar o celular, o app abre e a batida da câmera registra o posto. Só links de postos cadastrados valem, por 10 minutos.' }),
+    ...postos.map(p => h('div', { class: 'proj-linha' },
+      h('b', { text: p.nome }),
+      h('span', {},
+        h('button', { class: 'btn sec', type: 'button', text: 'Copiar link', onclick: () => copiar(p.codigo) }), ' ',
+        h('button', { class: 'btn sec', type: 'button', text: 'Remover', onclick: () => { postos.splice(postos.indexOf(p), 1); return gravar(); } })))),
+    campo('Novo posto', nome),
+    h('button', { class: 'btn sec ico-btn', type: 'button', onclick: () => {
+      const n = nome.value.trim();
+      if (!n) return erroSheet('Informe o nome do posto.');
+      if (postos.some(p => p.nome.toLowerCase() === n.toLowerCase())) return erroSheet('Já existe um posto com esse nome.');
+      const bytes = crypto.getRandomValues(new Uint8Array(6));
+      const codigo = [...bytes].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+      postos.push({ codigo, nome: n });
+      return gravar();
+    } }, icone('mais'), h('span', { text: 'Adicionar posto' })),
+    h('label', { class: 'cfg-sem' }, exigir, h('span', { text: 'Exigir posto para bater pela câmera' })),
+    h('button', { class: 'btn prim ico-btn', type: 'button', onclick: gravar }, icone('disquete'), h('span', { text: 'Salvar postos' })));
 }
 
 /* Cópia fora do navegador */
@@ -4086,6 +4559,43 @@ async function tocarAlarme(opts = {}) {
   document.body.appendChild(faixa);
 }
 
+/* Posto lido pela etiqueta/QR (?posto=CODIGO): vale 10 minutos nesta aba */
+let postoLido = null;
+const VALIDADE_POSTO_MS = 10 * 60 * 1000;
+const postoAtivo = cfg => {
+  if (!postoLido || Date.now() - postoLido.em > VALIDADE_POSTO_MS) return null;
+  return postoPorCodigo(cfg, postoLido.codigo);
+};
+async function lerPostoDaUrl() {
+  const params = new URLSearchParams(location.search);
+  const codigo = params.get('posto');
+  if (!codigo) return;
+  const cfg = await obterConfig();
+  const p = postoPorCodigo(cfg, codigo);
+  if (p) postoLido = { codigo, em: Date.now() };
+  else mostrarErro('Posto não reconhecido. Cadastre-o em Jornada e banco de horas.');
+}
+
+let verificandoSaida = false;
+async function verificarAlarmeSaida() {
+  if (verificandoSaida) return;
+  verificandoSaida = true;
+  try {
+    const cfg = await obterConfig();
+    if (!cfg?.alarmeSaida?.ativo) return;
+    const dia = hoje();
+    const jaTocou = cfg.alarmeSaidaDia?.dia === dia && cfg.alarmeSaidaDia.tocou;
+    const batidas = await batidasDoDia(dia);
+    if (!deveAlarmarSaida(batidas, cfg, dia, minutos(agoraHora()), jaTocou)) return;
+    await salvar('config', { ...cfg, alarmeSaidaDia: { dia, tocou: true } });
+    await tocarAlarme({ titulo: 'Hora de se preparar para sair' });
+    mostrarErro('Falta pouco para a saída. Bata a saída quando sair.');
+    await notificar('Saída prevista', 'Falta pouco para a saída prevista. Bata a saída.', true);
+  } finally {
+    verificandoSaida = false;
+  }
+}
+
 let verificandoAlarme = false;
 async function verificarAlarmeRetorno() {
   if (verificandoAlarme) return;
@@ -4161,6 +4671,7 @@ async function abrirDiaCalendario(d) {
           h('div', { class: 'info' },
             h('div', { class: 'hora', text: `${hm(b.hora)}  ${nomeTipo(b.tipo)}` }),
             b.justificativaId ? h('div', { class: 'linha2', text: justs[b.justificativaId] || '' }) : null,
+            b.posto ? h('div', { class: 'linha2', text: `Posto: ${b.posto}` }) : null,
             motivoDe(b) ? h('div', { class: 'linha2', text: `Motivo: ${motivoDe(b)}` }) : null,
             (b.pendenteMotivo || b.pendenteMotivoEntrada) ? h('div', { class: 'linha2', text: 'Motivo pendente' }) : null)))
       : h('div', { class: 'muted', text: 'Sem batidas neste dia.' }));
@@ -4257,12 +4768,14 @@ document.getElementById('camera').addEventListener('change', async e => {
   });
   window.addEventListener('resize', () => { if (camStream) posicionarMoldura(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) fecharCamera(); });
+  await migrarLivro().catch(() => {});
   await garantirCopiaDiaria().catch(() => {});
   copiaExternaDiaria().catch(() => {});
   await renderInicio();
   setInterval(() => { if (!document.getElementById('t-inicio').hidden) renderInicio(); }, 60000);
   verificarMigracao();
-  if (new URLSearchParams(location.search).get('atalho') === 'bater') {
+  await lerPostoDaUrl();
+  if (new URLSearchParams(location.search).get('atalho') === 'bater' || postoLido) {
     mostrarTela('inicio');
     const btnB = document.getElementById('btnBater');
     btnB.classList.add('destaque');
@@ -4282,9 +4795,12 @@ document.getElementById('camera').addEventListener('change', async e => {
   document.getElementById('btnCartao').addEventListener('click', () => abrirCartao(hoje()));
   setInterval(verificarLembretes, 60000);
   setInterval(verificarAlarmeRetorno, 15000);
+  setInterval(verificarAlarmeSaida, 15000);
   document.addEventListener('pointerdown', desbloquearAudio, { once: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarAlarmeRetorno(); });
   verificarAlarmeRetorno();
+  verificarAlarmeSaida();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarAlarmeSaida(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarLembretes(); });
   verificarLembretes();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

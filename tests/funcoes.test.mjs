@@ -132,3 +132,115 @@ test('projeção: sem vencimentos', () => {
   const r = puro(T.projetarVencimentos([{ ym: '2026-11', min: 300 }], [], 6, '2026-11-20', []));
   assert.ok(r.janelas.every(x => x.vence === 0));
 });
+
+/* ---- Livro encadeado ---- */
+import crypto from 'node:crypto';
+vm.runInContext(';globalThis.L = { novaEntrada, verificarLivro, reproduzirLivro, resumoBatida, GENESE };', ctx);
+const sha = async t => crypto.createHash('sha256').update(t).digest('hex');
+const mkLivro = async itens => {
+  const out = []; let ult = null;
+  for (const [i, it] of itens.entries()) { ult = await ctx.L.novaEntrada(ult, it, sha, `2026-12-0${i + 1}T10:00:00Z`); out.push(JSON.parse(JSON.stringify(ult))); }
+  return out;
+};
+const dd = (hora, extra = {}) => ({ data: '2026-12-01', tipo: 'entrada', hora, origem: 'camera', posto: '', ...extra });
+test('livro: íntegro quando as batidas atuais batem com o log', async () => {
+  const livro = await mkLivro([{ acao: 'criou', batidaId: 'a', dados: dd('08:00:00') }, { acao: 'criou', batidaId: 'b', dados: dd('12:00:00', { tipo: 'saida_intervalo' }) }, { acao: 'editou', batidaId: 'a', dados: dd('08:05:00') }]);
+  const atuais = [{ id: 'a', ...dd('08:05:00') }, { id: 'b', ...dd('12:00:00', { tipo: 'saida_intervalo' }) }];
+  const r = await ctx.L.verificarLivro(livro, atuais, sha);
+  assert.equal(r.ok, true); assert.equal(r.entradas, 3); assert.equal(r.divergencias.length, 0);
+});
+test('livro: batida alterada, apagada ou inserida fora do app é apontada', async () => {
+  const livro = await mkLivro([{ acao: 'criou', batidaId: 'a', dados: dd('08:00:00') }, { acao: 'criou', batidaId: 'b', dados: dd('18:00:00', { tipo: 'saida' }) }]);
+  const r = await ctx.L.verificarLivro(livro, [{ id: 'a', ...dd('07:00:00') }, { id: 'c', ...dd('09:00:00') }], sha);
+  assert.equal(r.ok, false);
+  const probs = r.divergencias.map(d => d.id + ':' + d.problema.split(' ')[0]).sort();
+  assert.equal(JSON.stringify(probs), JSON.stringify(['a:alterada', 'b:batida', 'c:batida']));
+});
+test('livro: entrada adulterada ou removida quebra a cadeia', async () => {
+  const livro = await mkLivro([{ acao: 'criou', batidaId: 'a', dados: dd('08:00:00') }, { acao: 'criou', batidaId: 'b', dados: dd('12:00:00') }, { acao: 'criou', batidaId: 'c', dados: dd('13:00:00') }]);
+  const adulterado = JSON.parse(JSON.stringify(livro)); adulterado[1].dados.hora = '11:00:00';
+  const r1 = await ctx.L.verificarLivro(adulterado, [], sha);
+  assert.equal(r1.ok, false); assert.equal(r1.quebra.seq, 2); assert.match(r1.quebra.motivo, /alterado/);
+  const removido = livro.filter(e => e.seq !== 2);
+  const r2 = await ctx.L.verificarLivro(removido, [], sha);
+  assert.equal(r2.quebra.seq, 3);
+});
+test('livro: reancoragem reinicia o estado esperado e fica registrada', async () => {
+  const livro = await mkLivro([{ acao: 'criou', batidaId: 'a', dados: dd('08:00:00') }, { acao: 'reancora', motivo: 'importação', estado: [{ id: 'z', ...dd('09:00:00') }] }, { acao: 'excluiu', batidaId: 'z' }]);
+  const r = await ctx.L.verificarLivro(livro, [], sha);
+  assert.equal(r.ok, true); assert.equal(r.reancoras.length, 1); assert.equal(r.reancoras[0].motivo, 'importação');
+});
+
+test('alarme de saída: dispara na janela e só uma vez', () => {
+  vm.runInContext(';globalThis.A = { deveAlarmarSaida };', ctx);
+  const c = { ...cfg, alarmeSaida: { ativo: true, antecedenciaMin: 10 } };
+  const dia = [b('2026-12-14', 'entrada', '08:00')];
+  assert.equal(ctx.A.deveAlarmarSaida(dia, c, '2026-12-14', 17 * 60 + 49, false), false);
+  assert.equal(ctx.A.deveAlarmarSaida(dia, c, '2026-12-14', 17 * 60 + 50, false), true);
+  assert.equal(ctx.A.deveAlarmarSaida(dia, c, '2026-12-14', 17 * 60 + 50, true), false);
+  assert.equal(ctx.A.deveAlarmarSaida(dia, cfg, '2026-12-14', 17 * 60 + 55, false), false);
+  assert.equal(ctx.A.deveAlarmarSaida(dia, c, '2026-12-14', 21 * 60, false), false);
+});
+
+/* ---- ZIP (zipStore, usado no .xlsx e no pacote de prova) ---- */
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+const srcZip = html.match(/const CRC_TABELA = [\s\S]*?\nconst zipStore = [\s\S]*?\n  return out;\n\};/)[0];
+const ctxZ = { TextEncoder }; vm.createContext(ctxZ);
+vm.runInContext(srcZip + ';globalThis.Z = { zipStore, crc32 };', ctxZ);
+test('crc32 confere com o valor conhecido de "123456789"', () => {
+  assert.equal(ctxZ.Z.crc32(Uint8Array.from(Buffer.from('123456789'))), 0xCBF43926);
+});
+test('zipStore gera ZIP que o unzip testa e extrai com o mesmo conteúdo', () => {
+  const enc = x => Uint8Array.from(Buffer.from(x, 'utf8'));
+  const zip = ctxZ.Z.zipStore([{ nome: 'a.txt', dados: enc('olá mundo') }, { nome: 'pasta/b.json', dados: enc('{"x":1}') }, { nome: 'vazio.txt', dados: enc('') }]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zip-'));
+  const f = path.join(dir, 't.zip'); fs.writeFileSync(f, Buffer.from(zip));
+  execFileSync('unzip', ['-tq', f]);
+  execFileSync('unzip', ['-qo', f, '-d', path.join(dir, 'x')]);
+  assert.equal(fs.readFileSync(path.join(dir, 'x/a.txt'), 'utf8'), 'olá mundo');
+  assert.equal(fs.readFileSync(path.join(dir, 'x/pasta/b.json'), 'utf8'), '{"x":1}');
+});
+
+/* ---- Valor em R$ ---- */
+vm.runInContext(';globalThis.V = { calcularValorMes };', ctx);
+test('valor R$: sem salário configurado não calcula', () => {
+  const r = ctx.V.calcularValorMes({ ...cfg }, '2026-12', [], '2026-12-31');
+  assert.equal(r.configurado, false); assert.equal(r.total, 0);
+});
+test('valor R$: extra de dia útil 50%, domingo 100% e DSR sobre as extras comuns', () => {
+  const c = { ...cfg, remuneracao: { salario: 2200, divisor: 220, adicionalExtra: 50, adicionalDomFer: 100 } };
+  /* terça 08:00-20:00 com 1h de intervalo: saída 2h depois de 18:00 → 60 min banco + 60 min extra; domingo 08-12 e 13-17 = 8h tudo extra 100% */
+  const dia = (d, e, si, ri, s) => [b(d, 'entrada', e), b(d, 'saida_intervalo', si), b(d, 'retorno_intervalo', ri), b(d, 'saida', s)];
+  const batidas = [...dia('2026-12-15', '08:00', '12:00', '13:00', '20:00'), ...dia('2026-12-20', '08:00', '12:00', '13:00', '17:00')];
+  const r = ctx.V.calcularValorMes(c, '2026-12', batidas, '2026-12-31');
+  assert.equal(r.horaNormal, 10);
+  assert.equal(r.min50, 60); assert.equal(r.bancoMin, 60); assert.equal(r.min100, 480);
+  assert.equal(r.valor50, 15);       // 1h × R$10 × 1,5
+  assert.equal(r.valor100, 160);     // 8h × R$10 × 2
+  assert.equal(r.descansos, 4);      // domingos 6,13,20,27 (feriados desligados em cfg de teste)
+  assert.equal(r.diasUteis, 27);
+  assert.equal(r.dsr, Math.round(15 / 27 * 4 * 100) / 100);
+  assert.equal(r.valorBancoSimples, 10);
+});
+
+/* ---- Mesclagem ---- */
+vm.runInContext(';globalThis.M = { planejarMesclagem, chaveBatidaMescla, ladoMaisRecente };', ctx);
+test('mesclagem: novas, iguais e conflitos de batida', () => {
+  const mk = (id, data, tipo, hora, extra = {}) => ({ id, data, tipo, hora, origem: 'camera', ...extra });
+  const locais = [mk('a', '2026-12-01', 'entrada', '08:00:00'), mk('b', '2026-12-01', 'saida', '18:00:00')];
+  const imp = [
+    mk('a', '2026-12-01', 'entrada', '08:00:00'),               // igual
+    mk('b', '2026-12-01', 'saida', '18:30:00'),                 // mesmo id, conteúdo diferente
+    mk('x', '2026-12-01', 'entrada', '08:00:00'),               // mesmo slot e hora, outro id → igual
+    mk('y', '2026-12-02', 'entrada', '08:05:00'),               // nova
+    mk('z', '2026-12-01', 'saida', '19:00:00')                  // mesmo slot, hora diferente → conflito
+  ];
+  const p = ctx.M.planejarMesclagem(locais, imp, { slot: true, chave: ctx.M.chaveBatidaMescla });
+  assert.equal(p.iguais, 2); assert.equal(p.novas.length, 1); assert.equal(p.novas[0].id, 'y'); assert.equal(p.conflitos.length, 2);
+});
+test('mesclagem: sugestão é o lado alterado por último; sem carimbo, mantém o local', () => {
+  assert.equal(ctx.M.ladoMaisRecente({ local: { atualizadoEm: '2026-12-01T10:00' }, importada: { atualizadoEm: '2026-12-02T10:00' } }), 'arquivo');
+  assert.equal(ctx.M.ladoMaisRecente({ local: { atualizadoEm: '2026-12-03T10:00' }, importada: { atualizadoEm: '2026-12-02T10:00' } }), 'local');
+  assert.equal(ctx.M.ladoMaisRecente({ local: {}, importada: { atualizadoEm: '2026-12-02T10:00' } }), 'local');
+});
