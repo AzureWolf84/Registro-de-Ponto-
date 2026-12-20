@@ -22,7 +22,7 @@ if (!vApp) erros.push('VERSAO_APP não encontrada em index.html');
 if (vApp !== vCache) erros.push(`versão diverge: index.html ${vApp} x sw.js ${vCache}`);
 if (vApp !== vLog) erros.push(`topo do CHANGELOG (${vLog}) diverge de ${vApp}`);
 
-const testes = spawnSync(process.execPath, ['--test', path.join(raiz, 'tests', 'regras.test.mjs')], { encoding: 'utf8' });
+const testes = spawnSync(process.execPath, ['--test', path.join(raiz, 'tests', 'regras.test.mjs'), path.join(raiz, 'tests', 'funcoes.test.mjs')], { encoding: 'utf8' });
 if (testes.status !== 0) {
   const falhas = (testes.stdout + testes.stderr).split('\n').filter(l => /^not ok|# fail/.test(l));
   erros.push('testes das regras falharam:\n  ' + falhas.join('\n  '));
