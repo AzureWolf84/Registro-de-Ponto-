@@ -12,7 +12,8 @@ const ARQUIVOS = [
   './cab-porto.webp',
   './porto-inicio.webp',
   './fundo-porto.webp',
-  './fundo-calendario.webp'
+  './fundo-calendario.webp',
+  './titulo-registro.webp'
 ];
 
 self.addEventListener('install', e => {
