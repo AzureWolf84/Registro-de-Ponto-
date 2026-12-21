@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.5.2 — 2026-12-21
+
+Calendário: período do ponto em destaque, selo de mês atual e blocos separados por mês do calendário, com cores distintas.
+
 ## v2.5.1 — 2026-12-21
 
 Imagem de cada batida com layout próprio: foto grande, hora em destaque, tipo, data e resumo das batidas do dia.
