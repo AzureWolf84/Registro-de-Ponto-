@@ -272,6 +272,24 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .cal-mes{position:absolute;top:1px;right:3px;font-size:7.5px;font-weight:700;color:#ffd24a;text-transform:uppercase;letter-spacing:.2px;line-height:1}
 .mes-nav strong{font-size:18px}
 
+
+/* Calendário: período do ponto e meses bem sinalizados */
+.ciclo-card{position:relative;margin:0 0 12px;padding:10px 12px 12px;border-radius:20px;text-align:center;border:2.5px solid #fbbf24;background:linear-gradient(180deg,rgba(14,44,140,.94),rgba(4,14,52,.96));box-shadow:0 0 16px rgba(251,191,36,.45),inset 0 1px 0 rgba(255,255,255,.14)}
+.ciclo-rot{font-size:11.5px;font-weight:800;letter-spacing:3px;color:#fbbf24}
+.ciclo-datas{margin-top:4px;font-size:min(30px,8.2vw);font-weight:800;color:#fff;line-height:1.1;white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.ciclo-datas i{font-style:normal;color:#fbbf24;margin:0 .25em}
+.ciclo-sub{margin-top:6px;font-size:13px;font-weight:600;color:#cfe3ff}
+.ciclo-atual{position:absolute;top:-11px;right:14px;padding:2px 10px;border-radius:999px;background:#16a34a;color:#fff;font-size:10.5px;font-weight:800;letter-spacing:1.5px;border:1.5px solid #86efac;box-shadow:0 0 10px rgba(34,197,94,.7)}
+.mes-pilula{flex-direction:column;gap:0;justify-content:center}
+.mes-pilula small{font-size:10px;font-weight:800;letter-spacing:2.5px;color:#fbbf24;line-height:1.1}
+.mes-pilula .mp-linha{display:flex;align-items:center;gap:6px;min-width:0}
+.cal-faixa{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 2px;padding:7px 14px;border-radius:12px;font-weight:800;font-size:14px;letter-spacing:.5px;color:#fff;border:2px solid}
+.cal-faixa span{font-size:12px;font-weight:600;opacity:.92;letter-spacing:0}
+.cal-faixa.ant{background:linear-gradient(90deg,rgba(76,29,149,.92),rgba(46,16,101,.92));border-color:#c4b5fd;box-shadow:0 0 12px rgba(167,139,250,.55)}
+.cal-faixa.ref{background:linear-gradient(90deg,rgba(29,78,216,.95),rgba(12,40,130,.95));border-color:#fbbf24;box-shadow:0 0 12px rgba(251,191,36,.5)}
+.cal-cell.ant{background:linear-gradient(180deg,rgba(76,29,149,.9),rgba(30,10,70,.95));border-color:rgba(196,181,253,.95);box-shadow:0 0 8px rgba(167,139,250,.4),inset 0 1px 0 rgba(255,255,255,.12)}
+.cal-cell.ref{border-color:rgba(251,191,36,.9)}
+
 /* ---------- Registros (etapa 3) ---------- */
 .mes-nav{gap:10px}
 .mes-seta{flex:none;width:min(50px,12.5vw);height:min(50px,12.5vw);border-radius:50%;border:2px solid rgba(120,200,255,.95);background:var(--grad-sec);color:#fff;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:var(--brilho)}
@@ -4803,6 +4821,7 @@ function cartaoLancamento(l, justs) {
       h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` })));
 }
 
+const MES_COMPLETO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 let mesCal = cicloDe(hoje());
 async function renderCalendario() {
   const batidas = await todasBatidas();
@@ -4812,20 +4831,42 @@ async function renderCalendario() {
   batidas.forEach(b => { (porDia[b.data] ??= []).push(b); });
   const lancDia = {};
   lancs.forEach(l => { (lancDia[l.data] ??= []).push(l); });
-  const cel = gradeMes(mesCal).map(d => {
-    if (!d) return h('div', { class: 'cal-cell vazio' });
+  const dias = diasDoMes(mesCal);
+  const celula = (d, classe) => {
     const marcas = d > hojeStr ? [] : marcasDoDia(porDia[d] || [], lancDia[d] || []);
-    return h('button', { class: 'cal-cell' + (d === hojeStr ? ' hoje' : ''), type: 'button', onclick: () => abrirDiaCalendario(d) },
+    return h('button', { class: 'cal-cell ' + classe + (d === hojeStr ? ' hoje' : ''), type: 'button', onclick: () => abrirDiaCalendario(d) },
       h('div', { class: 'cal-dia', text: String(Number(d.slice(8))) }),
-      d.endsWith('-01') || d === diasDoMes(mesCal)[0] ? h('div', { class: 'cal-mes', text: NOMES_MES[Number(d.slice(5, 7)) - 1] }) : null,
       h('div', { class: 'dots' }, marcas.map(m => h('span', { class: 'dot ' + m }))));
+  };
+  /* Um bloco por mês do calendário, cada um com sua faixa e a semana alinhada, sem células vazias soltas */
+  const grupos = [];
+  dias.forEach(d => { const ym = d.slice(0, 7); if (!grupos.length || grupos[grupos.length - 1].ym !== ym) grupos.push({ ym, dias: [] }); grupos[grupos.length - 1].dias.push(d); });
+  const cel = grupos.flatMap(g => {
+    const ehRef = g.ym === mesCal;
+    const [ano, mes] = g.ym.split('-').map(Number);
+    const ini = Number(g.dias[0].slice(8)), fim = Number(g.dias[g.dias.length - 1].slice(8));
+    return [
+      h('div', { class: 'cal-faixa ' + (ehRef ? 'ref' : 'ant') },
+        `${MES_COMPLETO[mes - 1].toUpperCase()} ${ano}`,
+        h('span', { text: `${ehRef ? 'mês do ponto · ' : ''}dias ${ini} a ${fim}` })),
+      ...Array.from({ length: diaDaSemana(g.dias[0]) }, () => h('div', { class: 'cal-cell vazio' })),
+      ...g.dias.map(d => celula(d, ehRef ? 'ref' : 'ant'))
+    ];
   });
+  const [anoC, mesC] = mesCal.split('-').map(Number);
+  const iniC = inicioCiclo(mesCal), fimC = fimCiclo(mesCal);
+  const nomeIni = MES_COMPLETO[Number(iniC.slice(5, 7)) - 1], nomeFim = MES_COMPLETO[mesC - 1];
+  const eAtual = mesCal === cicloDe(hojeStr);
   document.getElementById('calendario-conteudo').replaceChildren(
     h('div', { class: 'mes-nav' },
       h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: () => { mesCal = shiftMes(mesCal, -1); renderCalendario(); } }, icone('esq')),
-      h('div', { class: 'mes-pilula' }, icone('calendario'), h('strong', { text: rotuloMes(mesCal) })),
+      h('div', { class: 'mes-pilula' }, h('small', { text: 'MÊS DO PONTO' }), h('div', { class: 'mp-linha' }, icone('calendario'), h('strong', { text: rotuloMes(mesCal) }))),
       h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', onclick: () => { mesCal = shiftMes(mesCal, 1); renderCalendario(); } }, icone('dir'))),
-    linhaCiclo(mesCal),
+    h('div', { class: 'ciclo-card' },
+      eAtual ? h('div', { class: 'ciclo-atual', text: 'MÊS ATUAL' }) : null,
+      h('div', { class: 'ciclo-rot', text: 'PERÍODO DO PONTO' }),
+      h('div', { class: 'ciclo-datas' }, dm(iniC), h('i', { text: '→' }), dm(fimC)),
+      h('div', { class: 'ciclo-sub', text: `${nomeIni} ${iniC.slice(0, 4)} a ${nomeFim} ${anoC} · ${dias.length} dias` })),
     h('div', { class: 'legenda' }, h('div', { class: 'legenda-in' },
       h('span', {}, h('span', { class: 'dot completa' }), 'Completa'),
       h('span', {}, h('span', { class: 'dot pendencia' }), 'Pendência'),
