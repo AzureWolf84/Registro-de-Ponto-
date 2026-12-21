@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.5.1 — 2026-12-21
+
+Imagem de cada batida com layout próprio: foto grande, hora em destaque, tipo, data e resumo das batidas do dia.
+
 ## v2.5.0 — 2026-12-21
 
 Compartilhar foto do cartão a cada batida registrada, com opção para desligar em Início > Compartilhar foto da batida.
