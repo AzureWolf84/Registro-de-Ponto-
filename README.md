@@ -1,4 +1,4 @@
-# Terminal XXXIX — Registro de ponto (v2.0)
+# Registro de Ponto (v2.0)
 
 Aplicativo pessoal de registro de ponto, em PWA offline, para uso no celular.
 
