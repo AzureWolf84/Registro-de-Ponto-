@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.5.0 — 2026-12-21
+
+Compartilhar foto do cartão a cada batida registrada, com opção para desligar em Início > Compartilhar foto da batida.
+
 ## v2.4.0 — 2026-12-20
 
 - Regra do ponto mensal: o ciclo vai do dia 21 do mês anterior ao dia 20 do mês de referência (ciclo de dezembro = 21/11 a 20/12; o salário de janeiro refere-se a esse ciclo).
