@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4.0 — 2026-12-20
+
+- Regra do ponto mensal: o ciclo vai do dia 21 do mês anterior ao dia 20 do mês de referência (ciclo de dezembro = 21/11 a 20/12; o salário de janeiro refere-se a esse ciclo).
+- Painel, Registros, Calendário, banco de horas, fechamento, relatórios, exportações e valor em R$ passam a usar o ciclo; cada tela mostra o período (dd/mm a dd/mm).
+- Calendário começa no dia 21 e marca a virada de mês.
+- Vencimento do banco de horas passa a contar pelos ciclos (usar até o dia 20).
+- Atenção: fechamentos feitos antes desta versão foram gravados por mês-calendário e passam a valer para o ciclo de mesmo nome.
+
 ## v2.3.1 — 2026-12-20
 
 - Calendário com imagem de fundo própria.
