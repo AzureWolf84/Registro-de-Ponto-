@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.3.1 — 2026-12-20
+
+- Calendário com imagem de fundo própria.
+- Demais telas com nova imagem de fundo.
+- Nome do app passa a ser Registro de Ponto (cabeçalho, abertura, título, manifesto e cartão); removida a marca Terminal XXXIX.
+- Título completo na tela de abertura.
+
 ## v2.3.0 — 2026-12-20
 
 Doze funções novas: saída prevista em tempo real, projeção e vencimentos do banco, feriados automáticos, trava de batida duplicada, cópia fora do navegador, fechamento mensal com conferência, alarme dinâmico de saída, batida por posto (NFC/QR), livro encadeado por hash com verificação de integridade, pacote de prova (ZIP), valor em R$ das horas e mesclagem de backups entre aparelhos. Banco de dados v8. Regras de negócio inalteradas.
