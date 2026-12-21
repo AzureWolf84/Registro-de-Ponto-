@@ -11,7 +11,8 @@ const ARQUIVOS = [
   './apple-touch-icon.png',
   './cab-porto.webp',
   './porto-inicio.webp',
-  './fundo-porto.webp'
+  './fundo-porto.webp',
+  './fundo-calendario.webp'
 ];
 
 self.addEventListener('install', e => {

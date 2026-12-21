@@ -505,6 +505,12 @@ body::before{
     linear-gradient(180deg,rgba(3,13,46,.92) 0%,rgba(3,13,46,.55) 38%,rgba(3,13,46,.12) 70%,rgba(3,13,46,.35) 100%),
     url('fundo-porto.webp') 62% bottom/auto 58% no-repeat,
     linear-gradient(180deg,#0a2a8a 0%,#061a52 45%,#030d2e 100%)}
+/* Fundo próprio da aba Calendário (arte enviada pelo Antelmo) */
+body[data-tela="calendario"]::before{
+  background:
+    linear-gradient(180deg,rgba(3,13,46,.28) 0%,rgba(3,13,46,.10) 40%,rgba(3,13,46,.22) 100%),
+    url('fundo-calendario.webp') center top/cover no-repeat,
+    linear-gradient(180deg,#0a2a8a 0%,#061a52 45%,#030d2e 100%)}
 .sec-card,.just-row,.lanc-card,.cfg-campo,.sec-card.jornada .dow,.decl-card,.drawer-box button,.pill,.cal-sem{border-width:2px;border-color:rgba(96,180,255,.95)}
 .sec-card.jornada .dow,.cfg-campo,.just-row,.cal-sem{box-shadow:var(--brilho-leve)}
 .cal-cell{border-width:2px;border-color:rgba(100,185,255,.95);box-shadow:var(--brilho-leve)}
@@ -4695,6 +4701,7 @@ const TELAS = {
 function mostrarTela(tela) {
   if (document.querySelector(`nav button[data-tela="${tela}"]`)) document.querySelectorAll('nav button').forEach(x => x.classList.toggle('ativo', x.dataset.tela === tela));
   Object.keys(TELAS).forEach(k => { document.getElementById('t-' + k).hidden = k !== tela; });
+  document.body.dataset.tela = tela;
   TELAS[tela]();
 }
 /* Com um painel aberto, tocar na barra fecha o painel e mostra a aba escolhida. */
