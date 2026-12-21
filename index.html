@@ -2513,6 +2513,114 @@ async function gerarCartao(dia, formato) {
   const png = await new Promise(r => canvas.toBlob(r, 'image/png'));
   return { blob: png, nome: `cartao-${dia}.png`, tipo: 'image/png' };
 }
+/* Imagem de uma batida só (layout próprio): a foto e a hora da batida ocupam o centro da imagem */
+const pintarCartaoBatida = (ctx, info, logo, foto, fundo, geradoEm, codigo) => {
+  const W = 1080, P = 48, IW = W - 2 * P;
+  const letras = v => { if ('letterSpacing' in ctx) ctx.letterSpacing = v; };
+  const alinhar = a => { ctx.textAlign = a; };
+  const cor = COR_TIPO_CARTAO[info.tipoNome] || '#1d4ed8';
+  ctx.fillStyle = '#eaf0fa'; ctx.fillRect(0, 0, W, 4000);
+  /* Cabeçalho enxuto */
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, 190); ctx.clip();
+  ctx.fillStyle = '#0b1f5c'; ctx.fillRect(0, 0, W, 190);
+  if (fundo) drawCover(ctx, fundo, 0, 0, W, 190, 0.16);
+  const g = ctx.createLinearGradient(0, 0, W, 190);
+  g.addColorStop(0, 'rgba(6,20,72,.93)'); g.addColorStop(0.6, 'rgba(18,52,160,.82)'); g.addColorStop(1, 'rgba(29,78,216,.68)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 190);
+  ctx.fillStyle = '#fbbf24'; ctx.fillRect(0, 178, W, 12);
+  ctx.restore();
+  sombraCartao(ctx, true); ctx.fillStyle = '#ffffff'; rrect(ctx, P, 36, 110, 110, 26); ctx.fill(); sombraCartao(ctx, false);
+  if (logo) ctx.drawImage(logo, P + 8, 44, 94, 94);
+  ctx.fillStyle = '#ffffff'; ctx.font = `800 52px ${FONTE_CARTAO}`; ctx.fillText('Registro de Ponto', P + 134, 92);
+  ctx.fillStyle = '#fbbf24'; ctx.font = `700 22px ${FONTE_CARTAO}`; letras('4px'); ctx.fillText('COMPROVANTE DE BATIDA', P + 136, 130); letras('0px');
+  /* Foto grande com a hora sobre ela */
+  let y = 214;
+  const FH = 800;
+  cartaoBranco(ctx, P, y, IW, FH, 36);
+  ctx.save(); rrect(ctx, P + 12, y + 12, IW - 24, FH - 24, 28); ctx.clip();
+  if (foto) drawCover(ctx, foto, P + 12, y + 12, IW - 24, FH - 24, 0.4);
+  else {
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(P + 12, y + 12, IW - 24, FH - 24);
+    ctx.fillStyle = '#64748b'; ctx.font = `600 40px ${FONTE_CARTAO}`; alinhar('center'); ctx.fillText(info.manual ? 'Batida manual, sem foto' : 'Sem foto', W / 2, y + FH / 2); alinhar('left');
+  }
+  const gb = ctx.createLinearGradient(0, y + FH - 330, 0, y + FH - 12);
+  gb.addColorStop(0, 'rgba(6,16,56,0)'); gb.addColorStop(1, 'rgba(6,16,56,.9)');
+  ctx.fillStyle = gb; ctx.fillRect(P + 12, y + FH - 330, IW - 24, 318);
+  ctx.restore();
+  /* Etiqueta do tipo sobre a foto */
+  ctx.font = `800 36px ${FONTE_CARTAO}`;
+  const rotulo = cortarTexto(ctx, info.tipoNome, IW - 160);
+  const pw = ctx.measureText(rotulo).width + 64;
+  sombraCartao(ctx, true); ctx.fillStyle = cor; rrect(ctx, P + 40, y + 40, pw, 70, 35); ctx.fill(); sombraCartao(ctx, false);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(rotulo, P + 72, y + 88);
+  /* Hora em destaque */
+  ctx.fillStyle = '#ffffff'; ctx.font = `800 190px ${FONTE_CARTAO}`; ctx.fillText(info.hora, P + 40, y + FH - 76);
+  ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = `600 38px ${FONTE_CARTAO}`; alinhar('right'); ctx.fillText(`:${info.segundos}`, P + IW - 40, y + FH - 80); alinhar('left');
+  y += FH + 28;
+  /* Data e origem */
+  cartaoBranco(ctx, P, y, IW, 150, 30);
+  ctx.fillStyle = '#1d4ed8'; ctx.font = `700 24px ${FONTE_CARTAO}`; letras('3px'); ctx.fillText(info.semana.toUpperCase(), P + 36, y + 52); letras('0px');
+  ctx.fillStyle = '#0f172a'; ctx.font = `800 50px ${FONTE_CARTAO}`; ctx.fillText(info.resto, P + 36, y + 116);
+  const sub = [info.manual ? 'Batida manual' : 'Registrada pela câmera', info.posto ? 'Posto ' + info.posto : '', info.justificativa].filter(Boolean).join(' · ');
+  ctx.fillStyle = '#64748b'; ctx.font = `500 24px ${FONTE_CARTAO}`; alinhar('right'); ctx.fillText(cortarTexto(ctx, sub, IW * 0.46), P + IW - 36, y + 88); alinhar('left');
+  y += 150 + 28;
+  /* Resumo do dia: as batidas de hoje, a atual em destaque */
+  if (info.dia.length > 1) {
+    ctx.fillStyle = '#0f172a'; ctx.font = `800 30px ${FONTE_CARTAO}`; ctx.fillText('Batidas do dia', P, y + 30); y += 52;
+    const cw = (IW - 16) / 2, ch = 84;
+    info.dia.forEach((b, i) => {
+      const x = P + (i % 2) * (cw + 16), yy = y + Math.floor(i / 2) * (ch + 14);
+      const atual = b.id === info.id, c = COR_TIPO_CARTAO[b.tipo] || '#64748b';
+      cartaoBranco(ctx, x, yy, cw, ch, 22);
+      if (atual) { ctx.strokeStyle = c; ctx.lineWidth = 4; rrect(ctx, x, yy, cw, ch, 22); ctx.stroke(); }
+      ctx.fillStyle = c; rrect(ctx, x + 18, yy + 20, 8, ch - 40, 4); ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.font = `800 36px ${FONTE_CARTAO}`; ctx.fillText(b.hora, x + 42, yy + 54);
+      ctx.fillStyle = atual ? '#0f172a' : '#64748b'; ctx.font = `${atual ? 700 : 500} 22px ${FONTE_CARTAO}`; ctx.fillText(cortarTexto(ctx, b.tipo, cw - 200), x + 160, yy + 52);
+    });
+    y += Math.ceil(info.dia.length / 2) * (84 + 14) + 14;
+  }
+  /* Rodapé com código */
+  y += 6;
+  ctx.fillStyle = '#0b1f5c'; ctx.fillRect(0, y, W, 150);
+  ctx.fillStyle = '#fbbf24'; ctx.fillRect(0, y, W, 8);
+  ctx.fillStyle = '#bfdbfe'; ctx.font = `500 22px ${FONTE_CARTAO}`; ctx.fillText(`Gerado em ${geradoEm}`, P, y + 70); ctx.fillText(`Registro de ponto · v${VERSAO_APP}`, P, y + 108);
+  alinhar('right');
+  ctx.fillStyle = '#fbbf24'; ctx.font = `700 18px ${FONTE_CARTAO}`; letras('3px'); ctx.fillText('CÓDIGO DA BATIDA', P + IW, y + 54); letras('0px');
+  ctx.fillStyle = '#ffffff'; ctx.font = `800 44px ${FONTE_CARTAO}`; ctx.fillText(codigo, P + IW, y + 108);
+  alinhar('left');
+  return y + 150;
+};
+async function gerarCartaoBatida(nova) {
+  const cfg = await obterConfig();
+  const batidas = await listarStore('batidas');
+  const lancs = await listarStore('lancamentos');
+  const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
+  const d = montarDadosCartao(nova.data, cfg, batidas, lancs, justs);
+  const gravada = batidas.find(b => b.id === nova.id) || nova;
+  const blobFoto = (await fotoDaBatida(nova.id)) || (nova.foto instanceof Blob ? nova.foto : null);
+  const foto = blobFoto ? await createImageBitmap(blobFoto) : null;
+  const carregar = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  const logo = await carregar(LOGO_CARTAO_DATA), fundo = await carregar(FUNDO_CARTAO_DATA);
+  const hash = (await sha256Hex(JSON.stringify([nova.id, nova.data, nova.hora, nova.tipo]))).slice(0, 8).toUpperCase();
+  const codigo = `${hash.slice(0, 4)}-${hash.slice(4)}`;
+  const [ano, mes, dd] = nova.data.split('-').map(Number);
+  const [semana, resto] = capInicio(new Date(ano, mes - 1, dd).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })).split(', ');
+  const agora = new Date(), dois = n => String(n).padStart(2, '0');
+  const geradoEm = `${dois(agora.getDate())}/${dois(agora.getMonth() + 1)}/${agora.getFullYear()} às ${dois(agora.getHours())}:${dois(agora.getMinutes())}`;
+  const nomeJ = gravada.justificativaId ? (justs[gravada.justificativaId] || '') : '';
+  const info = {
+    id: nova.id, tipoNome: NOMES_TIPO_CARTAO[nova.tipo] || nova.tipo, hora: hm(nova.hora), segundos: (nova.hora.split(':')[2] || '00').slice(0, 2),
+    semana, resto: resto || '', manual: gravada.origem === 'manual', posto: gravada.posto || '', justificativa: nomeJ,
+    dia: d.batidas.map(b => ({ id: b.id, hora: b.hora, tipo: b.tipo }))
+  };
+  const W = 1080;
+  const medidor = document.createElement('canvas'); medidor.width = W; medidor.height = 10;
+  const altura = pintarCartaoBatida(medidor.getContext('2d'), info, logo, foto, fundo, geradoEm, codigo);
+  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = altura;
+  pintarCartaoBatida(canvas.getContext('2d'), info, logo, foto, fundo, geradoEm, codigo);
+  const png = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  return { blob: png, nome: `ponto-${nova.data}-${hm(nova.hora).replace(':', 'h')}-${nova.tipo}.png`, tipo: 'image/png' };
+}
 function abrirCartao(dia) {
   let formato = 'png';
   const opcao = (valor, rotulo) => {
@@ -2575,8 +2683,7 @@ async function ofertarCompartilhamento(nova) {
   try {
     const cfg = await obterConfig();
     if (cfg?.compartilharAposBatida === false) return;
-    const { blob } = await gerarCartao(nova.data, 'png');
-    const nome = `ponto-${nova.data}-${hm(nova.hora).replace(':', 'h')}-${nova.tipo}.png`;
+    const { blob, nome } = await gerarCartaoBatida(nova);
     const arquivo = new File([blob], nome, { type: 'image/png' });
     const podeCompartilhar = !!(navigator.canShare && navigator.canShare({ files: [arquivo] }));
     const compartilhar = async () => {
