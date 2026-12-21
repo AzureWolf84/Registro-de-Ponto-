@@ -2113,6 +2113,7 @@ async function renderInicio() {
     btnBanco('cadeado', 'Fechamento mensal', abrirFechamento),
     btnBanco('moedas', 'Valor das horas (R$)', abrirValorHoras),
     btnBanco('sino', 'Alarmes e lembretes', abrirAlarmes),
+    btnBanco('documento', 'Compartilhar foto da batida', abrirCompartilharBatida),
     btnBanco('arquivo', 'Relatórios e backup', abrirRelatorios)
   ].filter(Boolean));
 }
@@ -2215,9 +2216,10 @@ async function confirmarFotoBatida(blob) {
         const btn = ev.currentTarget;
         btn.disabled = true;
         try {
-          await gravarBatidaCamera(blob, motivoSaida.value.trim(), motivoEnt.value.trim());
+          const gravada = await gravarBatidaCamera(blob, motivoSaida.value.trim(), motivoEnt.value.trim());
           fecharSheet();
           await renderInicio();
+          await ofertarCompartilhamento(gravada);
         } catch (err) {
           erroSheet(err.message);
           btn.disabled = false;
@@ -2259,6 +2261,7 @@ async function gravarBatidaCameraTravada(blob, motivo, motivoEnt) {
   const pendente = nova.pendenteMotivo || nova.pendenteMotivoEntrada;
   const detalhe = motivoTxt ? `: ${motivoTxt}` : (pendente ? ' · motivo pendente' : '');
   await auditar('criou', 'batida', nova.id, `${nomeTipo(nova.tipo)} ${hm(nova.hora)} (câmera${nova.posto ? ', posto ' + nova.posto : ''})${detalhe}`);
+  return nova;
 }
 
 /* Registro manual */
@@ -2338,6 +2341,7 @@ async function abrirManual() {
         await auditar('criou', 'batida', nova.id, `${nomeTipo(tipo)} ${hm(horaFull)} (manual)${jn ? ' · ' + jn : ''}`);
         fecharSheet();
         await renderInicio();
+        await ofertarCompartilhamento(nova);
       } })
     )
   );
@@ -2564,6 +2568,46 @@ function abrirCartao(dia) {
     opcao('pdf', 'Documento PDF'),
     h('div', { class: 'muted', style: 'margin-top:10px', text: 'O cartão mostra as batidas do dia com as fotos, os totais, as justificativas e os lançamentos.' }),
     h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Gerar cartão', onclick: gerar }))));
+}
+/* Foto da batida para compartilhar: logo após gravar, mostra o cartão do dia como imagem.
+   O botão Compartilhar nasce de um toque, que é o que o navegador exige para abrir a folha de compartilhamento. */
+async function ofertarCompartilhamento(nova) {
+  try {
+    const cfg = await obterConfig();
+    if (cfg?.compartilharAposBatida === false) return;
+    const { blob } = await gerarCartao(nova.data, 'png');
+    const nome = `ponto-${nova.data}-${hm(nova.hora).replace(':', 'h')}-${nova.tipo}.png`;
+    const arquivo = new File([blob], nome, { type: 'image/png' });
+    const podeCompartilhar = !!(navigator.canShare && navigator.canShare({ files: [arquivo] }));
+    const compartilhar = async () => {
+      erroSheet('');
+      try { await navigator.share({ files: [arquivo], title: nome }); fecharSheet(); }
+      catch (err) { if (err.name !== 'AbortError') erroSheet('Não foi possível compartilhar. Tente de novo ou baixe a imagem.'); }
+    };
+    abrirSheet(`${nomeTipo(nova.tipo)} registrada às ${hm(nova.hora)}`, h('div', {},
+      h('img', { class: 'previa', src: urlSheet(blob), alt: 'Cartão do dia com a batida registrada' }),
+      h('div', { class: 'muted', style: 'margin-top:8px', text: podeCompartilhar ? 'Envie a foto pelo WhatsApp ou outro app.' : 'Este navegador não compartilha arquivos: baixe a imagem.' }),
+      h('div', { class: 'acoes' },
+        podeCompartilhar ? h('button', { class: 'btn prim', text: 'Compartilhar foto', onclick: compartilhar }) : null,
+        h('button', { class: podeCompartilhar ? 'btn sec' : 'btn prim', text: 'Baixar imagem', onclick: () => baixar(nome, blob, 'image/png') }),
+        h('button', { class: 'btn sec', text: 'Agora não', onclick: fecharSheet }))), 'documento');
+  } catch { /* o compartilhamento é opcional: a batida já está gravada */ }
+}
+async function abrirCompartilharBatida() {
+  const cfg = await obterConfig();
+  const c = h('input', { type: 'checkbox', ...(cfg.compartilharAposBatida !== false ? { checked: true } : {}) });
+  abrirSheet('Compartilhar foto da batida', h('div', {},
+    h('div', { class: 'sec-card' },
+      h('label', { class: 'switch-linha' },
+        h('span', { class: 'sw-ico' }, icone('documento')),
+        h('div', { class: 'sw-txt' }, h('strong', { text: 'Oferecer a foto após cada batida' }),
+          h('div', { class: 'muted', text: 'Depois de registrar o ponto, mostra o cartão do dia como imagem, pronto para enviar pelo WhatsApp ou outro app. Você pode fechar sem enviar.' })),
+        h('span', { class: 'switch' }, c, h('span', { class: 'trilho' })))),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn prim', text: 'Salvar', onclick: async () => {
+      await salvar('config', { ...cfg, compartilharAposBatida: c.checked });
+      await auditar('editou', 'configuracao', 'principal', `foto para compartilhar após a batida ${c.checked ? 'ligada' : 'desligada'}`);
+      fecharSheet();
+    } }))), 'documento');
 }
 async function abrirAlarmes() {
   const cfg = await obterConfig();
