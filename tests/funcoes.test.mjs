@@ -109,9 +109,11 @@ test('conferência do fechamento: só compara o que a empresa informou', () => {
 });
 test('mês fechado: só vale status "fechado"', () => {
   const fs_ = [{ id: '2026-11', ym: '2026-11', status: 'fechado' }, { id: '2026-10', ym: '2026-10', status: 'reaberto' }];
-  assert.ok(T.mesFechadoEm(fs_, '2026-11-30'));
-  assert.equal(T.mesFechadoEm(fs_, '2026-10-05'), null);
-  assert.equal(T.mesFechadoEm(fs_, '2026-12-01'), null);
+  /* ciclo 2026-11 = 21/10 a 20/11 */
+  assert.ok(T.mesFechadoEm(fs_, '2026-11-20'));
+  assert.ok(T.mesFechadoEm(fs_, '2026-10-21'));
+  assert.equal(T.mesFechadoEm(fs_, '2026-11-21'), null);   // já é o ciclo 2026-12
+  assert.equal(T.mesFechadoEm(fs_, '2026-10-20'), null);   // ciclo 2026-10 está reaberto
 });
 
 test('projeção: lote de junho vence quando passa de 6 meses', () => {
@@ -120,7 +122,7 @@ test('projeção: lote de junho vence quando passa de 6 meses', () => {
   assert.equal(r.saldo, 720);
   const j30 = r.janelas.find(x => x.dias === 30);   // 2026-12-20 → dezembro
   assert.equal(j30.vence, 600); assert.equal(j30.saldoApos, 120);
-  assert.equal(r.proximo.ym, '2026-12'); assert.equal(r.proximo.min, 600); assert.equal(r.proximo.usarAte, '2026-11-30');
+  assert.equal(r.proximo.ym, '2026-12'); assert.equal(r.proximo.min, 600); assert.equal(r.proximo.usarAte, '2026-11-20');   // último dia do ciclo 2026-11
   const j90 = r.janelas.find(x => x.dias === 90);   // 2027-02-18 → fevereiro: setembro (diff 5) ainda vale
   assert.equal(j90.vence, 600);
 });
@@ -218,9 +220,9 @@ test('valor R$: extra de dia útil 50%, domingo 100% e DSR sobre as extras comun
   assert.equal(r.min50, 60); assert.equal(r.bancoMin, 60); assert.equal(r.min100, 480);
   assert.equal(r.valor50, 15);       // 1h × R$10 × 1,5
   assert.equal(r.valor100, 160);     // 8h × R$10 × 2
-  assert.equal(r.descansos, 4);      // domingos 6,13,20,27 (feriados desligados em cfg de teste)
-  assert.equal(r.diasUteis, 27);
-  assert.equal(r.dsr, Math.round(15 / 27 * 4 * 100) / 100);
+  assert.equal(r.descansos, 5);      // ciclo 21/11 a 20/12: domingos 22/11, 29/11, 6, 13 e 20/12 (feriados desligados em cfg de teste)
+  assert.equal(r.diasUteis, 25);
+  assert.equal(r.dsr, Math.round(15 / 25 * 5 * 100) / 100);
   assert.equal(r.valorBancoSimples, 10);
 });
 
@@ -243,4 +245,44 @@ test('mesclagem: sugestão é o lado alterado por último; sem carimbo, mantém 
   assert.equal(ctx.M.ladoMaisRecente({ local: { atualizadoEm: '2026-12-01T10:00' }, importada: { atualizadoEm: '2026-12-02T10:00' } }), 'arquivo');
   assert.equal(ctx.M.ladoMaisRecente({ local: { atualizadoEm: '2026-12-03T10:00' }, importada: { atualizadoEm: '2026-12-02T10:00' } }), 'local');
   assert.equal(ctx.M.ladoMaisRecente({ local: {}, importada: { atualizadoEm: '2026-12-02T10:00' } }), 'local');
+});
+
+/* ---- Ciclo do ponto: dia 21 do mês anterior ao dia 20 do mês de referência ---- */
+vm.runInContext(';globalThis.C = { inicioCiclo, fimCiclo, cicloDe, dataNoCiclo, diasDoMes, gradeMes, shiftMes };', ctx);
+test('ciclo: limites e nome pelo mês em que termina', () => {
+  assert.equal(ctx.C.inicioCiclo('2026-12'), '2026-11-21');
+  assert.equal(ctx.C.fimCiclo('2026-12'), '2026-12-20');
+  assert.equal(ctx.C.inicioCiclo('2027-01'), '2026-12-21');   // vira o ano
+  assert.equal(ctx.C.fimCiclo('2027-01'), '2027-01-20');
+});
+test('ciclo: cicloDe nos dias 20, 21, 31 e 1º', () => {
+  assert.equal(ctx.C.cicloDe('2026-12-20'), '2026-12');
+  assert.equal(ctx.C.cicloDe('2026-12-21'), '2027-01');
+  assert.equal(ctx.C.cicloDe('2026-12-31'), '2027-01');
+  assert.equal(ctx.C.cicloDe('2027-01-01'), '2027-01');
+  assert.equal(ctx.C.cicloDe('2027-01-20'), '2027-01');
+  assert.equal(ctx.C.cicloDe('2027-01-21'), '2027-02');
+});
+test('ciclo: dataNoCiclo inclui 21 do mês anterior e 20 do atual, e exclui vizinhos', () => {
+  assert.ok(ctx.C.dataNoCiclo('2026-11-21', '2026-12'));
+  assert.ok(ctx.C.dataNoCiclo('2026-12-20', '2026-12'));
+  assert.ok(!ctx.C.dataNoCiclo('2026-11-20', '2026-12'));
+  assert.ok(!ctx.C.dataNoCiclo('2026-12-21', '2026-12'));
+});
+test('ciclo: diasDoMes cobre o período sem buracos, inclusive virada de ano e fevereiro', () => {
+  const d = puro(ctx.C.diasDoMes('2026-12'));
+  assert.equal(d.length, 30); assert.equal(d[0], '2026-11-21'); assert.equal(d.at(-1), '2026-12-20');
+  const j = puro(ctx.C.diasDoMes('2027-01'));
+  assert.equal(j.length, 31); assert.equal(j[0], '2026-12-21'); assert.equal(j[10], '2026-12-31'); assert.equal(j[11], '2027-01-01'); assert.equal(j.at(-1), '2027-01-20');
+  const f = puro(ctx.C.diasDoMes('2027-02'));
+  assert.equal(f.length, 31); assert.equal(f.at(-1), '2027-02-20');
+  const f2 = puro(ctx.C.diasDoMes('2027-03'));          // fevereiro de 2027 tem 28 dias: 21/02 a 20/03
+  assert.equal(f2.length, 28);
+  /* sem datas repetidas e todas consecutivas */
+  for (let i = 1; i < d.length; i++) assert.ok(d[i] > d[i - 1]);
+});
+test('ciclo: grade do calendário começa no dia da semana de 21 do mês anterior', () => {
+  const g = puro(ctx.C.gradeMes('2026-12'));      // 21/11/2026 é sábado
+  assert.equal(g.findIndex(x => x), 6);
+  assert.equal(g.length % 7, 0);
 });

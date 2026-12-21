@@ -65,7 +65,7 @@ header::after{content:'';position:absolute;left:0;right:0;bottom:-12px;height:28
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 30' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23ffd21f'/%3E%3Cstop offset='.55' stop-color='%23ffc400'/%3E%3Cstop offset='1' stop-color='%23ffc400' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%233fd0ff' stop-opacity='.95'/%3E%3Cstop offset='1' stop-color='%231f6bff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 3 C90 24 200 22 330 1 L330 5 C200 29 90 31 0 11 Z' fill='url(%23a)'/%3E%3Cpath d='M0 15 C110 31 230 27 400 9' stroke='url(%23b)' stroke-width='2' fill='none'/%3E%3C/svg%3E") center/100% 100% no-repeat}
 .logo{width:56px;height:56px;border-radius:15px;flex-shrink:0;border:2px solid rgba(120,190,255,.85);box-shadow:var(--brilho-forte);background:#0a2a8a}
 .marca{display:flex;flex-direction:column;min-width:0;flex:1}
-header h1{margin:0;font-size:min(26px,6.6vw);font-weight:800;letter-spacing:.2px;line-height:1.05;text-shadow:0 2px 6px rgba(0,0,0,.45)}
+header h1{margin:0;font-size:min(24px,5.6vw);white-space:nowrap;font-weight:800;letter-spacing:.2px;line-height:1.05;text-shadow:0 2px 6px rgba(0,0,0,.45)}
 .versao{font-size:min(15px,3.9vw);white-space:nowrap;font-weight:600;color:var(--amarelo);margin-top:4px;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .menu-btn{margin-left:auto;flex:none;width:50px;height:50px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(10,40,130,.38),rgba(3,13,46,.5));-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);border:2px solid rgba(120,200,255,.95);border-radius:15px;color:#fff;cursor:pointer;padding:0;line-height:0;box-shadow:0 0 0 1px rgba(3,13,46,.8),0 0 14px rgba(63,160,255,.85),inset 0 1px 0 rgba(255,255,255,.3)}
 .menu-btn:active{transform:scale(.94);filter:brightness(1.2)}
@@ -267,6 +267,9 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .anexo-item a{color:var(--ciano)}
 .previa{width:100%;border-radius:14px;display:block;background:rgba(4,14,48,.8);border:1.5px solid rgba(110,180,255,.75);box-shadow:var(--brilho);max-height:45vh;object-fit:contain;margin-top:8px}
 .mes-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.ciclo-periodo{text-align:center;font-size:12.5px;font-weight:600;color:#cfe3ff;margin:-4px 0 10px;text-shadow:0 1px 4px rgba(0,0,0,.65)}
+.cal-cell{position:relative}
+.cal-mes{position:absolute;top:1px;right:3px;font-size:7.5px;font-weight:700;color:#ffd24a;text-transform:uppercase;letter-spacing:.2px;line-height:1}
 .mes-nav strong{font-size:18px}
 
 /* ---------- Registros (etapa 3) ---------- */
@@ -584,6 +587,7 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 
   <section id="t-registros" hidden>
     <div class="mes-nav" id="mesRegNav"></div>
+    <div id="regCiclo"></div>
     <button class="btn prim ico-btn" id="btnFaltante" type="button"><span class="ico" data-ico="mais"></span><span>Adicionar batida faltante</span></button>
     <div id="lista-batidas"></div>
     <div class="reg-banco" id="regBanco"></div>
@@ -780,7 +784,7 @@ const calcularSaldoBanco = (creditos, compensacoes, prazoMeses, hojeYM, debitos 
   let naoAplicado = 0;
   for (const c of comps) {
     let falta = c.min;
-    const mc = mesIndice(c.data.slice(0, 7));
+    const mc = mesIndice(cicloDe(c.data));
     for (const l of lotes) {
       if (falta <= 0) break;
       if (l.restante <= 0 || mc < mesIndice(l.ym) || mc - mesIndice(l.ym) > prazoMeses) continue;
@@ -801,21 +805,34 @@ const calcularSaldoBanco = (creditos, compensacoes, prazoMeses, hojeYM, debitos 
 
 /* Painel e alertas (Etapa 4) */
 const p2 = n => String(n).padStart(2, '0');
-const diasDoMes = ym => {
-  const [y, m] = ym.split('-').map(Number);
-  const n = new Date(y, m, 0).getDate();
-  return Array.from({ length: n }, (_, i) => `${ym}-${p2(i + 1)}`);
-};
 const shiftMes = (ym, delta) => {
   const i = mesIndice(ym) + delta;
   return `${Math.floor(i / 12)}-${p2((i % 12) + 1)}`;
+};
+/* Ciclo do ponto: do dia 21 do mês anterior ao dia 20 do mês de referência.
+   O ciclo leva o nome do mês em que termina (ex.: 2026-12 = 21/11/2026 a 20/12/2026);
+   o salário correspondente é o do mês seguinte (salário de janeiro = ciclo 21/11 a 20/12). */
+const DIA_INICIO_CICLO = 21;
+const inicioCiclo = ym => `${shiftMes(ym, -1)}-${p2(DIA_INICIO_CICLO)}`;
+const fimCiclo = ym => `${ym}-${p2(DIA_INICIO_CICLO - 1)}`;
+const cicloDe = iso => (Number(iso.slice(8, 10)) >= DIA_INICIO_CICLO ? shiftMes(iso.slice(0, 7), 1) : iso.slice(0, 7));
+const dataNoCiclo = (data, ym) => data >= inicioCiclo(ym) && data <= fimCiclo(ym);
+const diasDoMes = ym => {
+  const [y, m, d] = inicioCiclo(ym).split('-').map(Number);
+  const fim = fimCiclo(ym), out = [];
+  for (let i = 0; i < 40; i++) {
+    const iso = new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10);
+    out.push(iso);
+    if (iso >= fim) break;
+  }
+  return out;
 };
 /* Indicadores do mês até hojeStr (inclusive) e alertas de inconsistência (RF09 e RF15).
    Alerta de batida faltante de hoje só aparece depois do fim da jornada. */
 const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
   const porDia = {};
-  batidas.forEach(b => { if (b.data.startsWith(ym)) (porDia[b.data] ??= []).push(b); });
-  const lancMes = lancs.filter(l => l.data.startsWith(ym));
+  batidas.forEach(b => { if (dataNoCiclo(b.data, ym)) (porDia[b.data] ??= []).push(b); });
+  const lancMes = lancs.filter(l => dataNoCiclo(l.data, ym));
   /* Alerta de "sem registro" só vale a partir do primeiro registro do app */
   const inicioUso = [...batidas.map(b => b.data), ...lancs.map(l => l.data)].sort()[0] || null;
   const p = {
@@ -873,7 +890,7 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
     if (l.justificativaId === 'just-declaracao') p.declaracoes++;
   });
   batidas.forEach(b => {
-    if (b.data.startsWith(ym) && b.justificativaId) {
+    if (dataNoCiclo(b.data, ym) && b.justificativaId) {
       p.porJust[b.justificativaId] = (p.porJust[b.justificativaId] || 0) + 1;
     }
   });
@@ -886,8 +903,8 @@ const COLECOES = ['batidas', 'justificativas', 'lancamentos', 'auditoria'];
 
 const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
   const porDia = {};
-  batidas.forEach(b => { if (b.data.startsWith(ym)) (porDia[b.data] ??= []).push(b); });
-  const lancMes = lancs.filter(l => l.data.startsWith(ym));
+  batidas.forEach(b => { if (dataNoCiclo(b.data, ym)) (porDia[b.data] ??= []).push(b); });
+  const lancMes = lancs.filter(l => dataNoCiclo(l.data, ym));
   const datas = [...new Set([...Object.keys(porDia), ...lancMes.map(l => l.data)])]
     .filter(d => d <= hojeStr).sort();
   return datas.map(d => {
@@ -1155,8 +1172,7 @@ const marcasDoDia = (batidasDia, lancsDia) => {
 };
 /* Grade do mês: células nulas antes do dia 1 e depois do último dia, para completar semanas */
 const gradeMes = ym => {
-  const [y, m] = ym.split('-').map(Number);
-  const celulas = Array(new Date(y, m - 1, 1).getDay()).fill(null);
+  const celulas = Array(diaDaSemana(inicioCiclo(ym))).fill(null);
   diasDoMes(ym).forEach(d => celulas.push(d));
   while (celulas.length % 7) celulas.push(null);
   return celulas;
@@ -1166,12 +1182,12 @@ const gradeMes = ym => {
 const pendenteImagemFaltante = b => b.origem === 'faltante' && !b.temFoto;
 
 /* Navegação e atalho (Etapa 18) */
-const registrosDoMes = (registros, ym) => registros.filter(r => r.data.startsWith(ym));
+const registrosDoMes = (registros, ym) => registros.filter(r => dataNoCiclo(r.data, ym));
 
 /* Gráficos do Painel (Etapa 19) */
 const dadosGraficoMes = (ym, cfg, batidas, hojeStr) => {
   const porDia = {};
-  batidas.forEach(b => { if (b.data.startsWith(ym)) (porDia[b.data] ??= []).push(b); });
+  batidas.forEach(b => { if (dataNoCiclo(b.data, ym)) (porDia[b.data] ??= []).push(b); });
   const dias = [], saldo = [];
   let acumulado = 0;
   diasDoMes(ym).forEach(d => {
@@ -1463,11 +1479,11 @@ const saidaComBanco = (cumprir, saldoMin, usarMin) => {
 /* Função 6: o que vence do banco nos próximos dias.
    Usa o próprio calcularSaldoBanco como referência: o que expira entre hoje e o mês futuro. */
 const projetarVencimentos = (creditos, compensacoes, prazoMeses, hojeStr, debitos = []) => {
-  const ymHoje = hojeStr.slice(0, 7);
+  const ymHoje = cicloDe(hojeStr);
   const base = calcularSaldoBanco(creditos, compensacoes, prazoMeses, ymHoje, debitos);
   const em = ym => calcularSaldoBanco(creditos, compensacoes, prazoMeses, ym, debitos);
   const janelas = [30, 60, 90].map(dias => {
-    const ym = addDiasISO(hojeStr, dias).slice(0, 7);
+    const ym = cicloDe(addDiasISO(hojeStr, dias));
     const f = em(ym);
     return { dias, ate: addDiasISO(hojeStr, dias), vence: Math.max(0, f.expirados - base.expirados), saldoApos: f.saldo };
   });
@@ -1477,7 +1493,7 @@ const projetarVencimentos = (creditos, compensacoes, prazoMeses, hojeStr, debito
     const ym = shiftMes(ymHoje, k);
     const f = em(ym);
     if (f.expirados > ant) {
-      const ultimoDia = addDiasISO(`${ym}-01`, -1);
+      const ultimoDia = fimCiclo(shiftMes(ym, -1));
       proximo = { ym, min: f.expirados - ant, usarAte: ultimoDia };
     }
     ant = f.expirados;
@@ -1584,7 +1600,7 @@ const compararFechamento = (app, empresa) => {
   return difs;
 };
 const mesFechadoEm = (fechamentos, data) =>
-  fechamentos.find(f => f.status === 'fechado' && f.ym === data.slice(0, 7)) || null;
+  fechamentos.find(f => f.status === 'fechado' && f.ym === cicloDe(data)) || null;
 
 /* Alarme dinâmico de saída: avisa `antecedenciaMin` antes da saída prevista, uma vez por dia */
 const deveAlarmarSaida = (dia, cfg, data, agoraMin, jaTocou) => {
@@ -1662,14 +1678,10 @@ const calcularValorMes = (cfg, ym, batidas, hojeStr) => {
   if (!(r.salario > 0) || !(r.divisor > 0)) return out;
   const hora = r.salario / r.divisor;
   out.horaNormal = hora;
-  const ano = +ym.slice(0, 4);
-  const feriados = new Set(listaFeriados(cfg, ano, ano).map(f => f.data));
+  const feriados = new Set(listaFeriados(cfg, +inicioCiclo(ym).slice(0, 4), +fimCiclo(ym).slice(0, 4)).map(f => f.data));
   const porDia = {};
-  batidas.forEach(b => { if (b.data.startsWith(ym)) (porDia[b.data] ??= []).push(b); });
-  const [y, m] = ym.split('-').map(Number);
-  const n = new Date(y, m, 0).getDate();
-  for (let i = 1; i <= n; i++) {
-    const d = `${ym}-${String(i).padStart(2, '0')}`;
+  batidas.forEach(b => { if (dataNoCiclo(b.data, ym)) (porDia[b.data] ??= []).push(b); });
+  for (const d of diasDoMes(ym)) {
     const descanso = diaDaSemana(d) === 0 || feriados.has(d);
     if (descanso) out.descansos++; else out.diasUteis++;
     if (d > hojeStr || !porDia[d]) continue;
@@ -1968,7 +1980,7 @@ if (canalPonto) canalPonto.onmessage = () => {
 /* Mês fechado: batidas, lançamentos e exceções daquele mês ficam travados até reabrir o fechamento */
 const checarMesAberto = async data => {
   const f = mesFechadoEm(await listarStore('fechamentos'), data);
-  return f ? { ok: false, msg: `${rotuloMes(f.ym)} está fechado. Para alterar, reabra o fechamento em Relatórios e backup.` } : { ok: true };
+  return f ? { ok: false, msg: `${rotuloMes(f.ym)} (${periodoCiclo(f.ym)}) está fechado. Para alterar, reabra o fechamento em Relatórios e backup.` } : { ok: true };
 };
 
 /* Mantém o flag de pendência da saída coerente com o dia: entrada/saída incluídas ou excluídas mudam o total */
@@ -2007,13 +2019,13 @@ async function estadoBanco(cfg) {
   todas.forEach(b => { (porDia[b.data] ??= []).push(b); });
   const dias = Object.keys(porDia).sort().map(d => calcularDia(porDia[d], cfg, d));
   const creditosMap = {};
-  dias.forEach(r => { const ym = r.data.slice(0, 7); creditosMap[ym] = (creditosMap[ym] || 0) + r.banco; });
+  dias.forEach(r => { const ym = cicloDe(r.data); creditosMap[ym] = (creditosMap[ym] || 0) + r.banco; });
   const creditos = Object.entries(creditosMap).map(([ym, min]) => ({ ym, min }));
   const lanc = await listarStore('lancamentos');
   const compensacoes = lanc.filter(l => l.minutosCompensados > 0)
     .map(l => ({ data: l.data, min: l.minutosCompensados }));
   const debitos = dias.filter(r => r.debito > 0).map(r => ({ data: r.data, min: r.debito }));
-  const res = calcularSaldoBanco(creditos, compensacoes, cfg.prazoBancoMeses, hoje().slice(0, 7), debitos);
+  const res = calcularSaldoBanco(creditos, compensacoes, cfg.prazoBancoMeses, cicloDe(hoje()), debitos);
   return { dias, creditos, compensacoes, debitos, ...res };
 }
 
@@ -2063,8 +2075,8 @@ async function renderInicio() {
   ].filter(Boolean));
 
   const est = await estadoBanco(cfg);
-  const mes = hoje().slice(0, 7);
-  const doMes = est.dias.filter(r => r.data.startsWith(mes));
+  const mes = cicloDe(hoje());
+  const doMes = est.dias.filter(r => dataNoCiclo(r.data, mes));
   const bancoMes = doMes.reduce((s, r) => s + r.banco, 0);
   const extraMes = doMes.reduce((s, r) => s + r.extra, 0);
   const debMes = doMes.reduce((s, r) => s + r.debito, 0);
@@ -2773,12 +2785,15 @@ async function abrirConfiguracoes() {
 }
 
 /* ---------- Painel (RF09) ---------- */
-let mesPainel = hoje().slice(0, 7);
+let mesPainel = cicloDe(hoje());
 const rotuloMes = ym => {
   const [y, m] = ym.split('-').map(Number);
   const txt = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   return capInicio(txt);
 };
+const dm = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const periodoCiclo = ym => `${dm(inicioCiclo(ym))} a ${dm(fimCiclo(ym))}`;
+const linhaCiclo = ym => h('div', { class: 'ciclo-periodo', text: `Período do ponto: ${periodoCiclo(ym)}` });
 const tile = (valor, rotulo) => h('div', { class: 'tile' },
   h('div', { class: 'v', text: valor }), h('div', { class: 'l', text: rotulo }));
 
@@ -2804,6 +2819,7 @@ async function renderPainel() {
       h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: () => { mesPainel = shiftMes(mesPainel, -1); renderPainel(); } }, icone('esq')),
       h('div', { class: 'mes-pilula' }, icone('calendario'), h('strong', { text: rotuloMes(mesPainel) })),
       h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', onclick: () => { mesPainel = shiftMes(mesPainel, 1); renderPainel(); } }, icone('dir'))),
+    linhaCiclo(mesPainel),
     h('div', { class: 'grid' },
       tile(hhmm(p.trabalhadasMin), 'Horas trabalhadas'),
       tile(fmtMin(est.saldo), est.saldo < 0 ? 'Saldo devedor (atual)' : 'Saldo do banco (atual)'),
@@ -2832,7 +2848,7 @@ async function renderPainel() {
 }
 
 /* ---------- Registros ---------- */
-let mesRegistros = hoje().slice(0, 7);
+let mesRegistros = cicloDe(hoje());
 let diasAbertos = new Set();
 let diasAbertosMes = '';
 async function renderRegistros() {
@@ -2843,6 +2859,7 @@ async function renderRegistros() {
     h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: () => { mesRegistros = shiftMes(mesRegistros, -1); renderRegistros(); } }, icone('esq')),
     h('div', { class: 'mes-pilula' }, icone('calendario'), h('strong', { text: rotuloMes(mesRegistros) })),
     h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', onclick: () => { mesRegistros = shiftMes(mesRegistros, 1); renderRegistros(); } }, icone('dir')));
+  document.getElementById('regCiclo').replaceChildren(linhaCiclo(mesRegistros));
   const todas = registrosDoMes(await todasBatidas(), mesRegistros);
   const lancs = registrosDoMes(await listarStore('lancamentos'), mesRegistros);
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
@@ -2850,7 +2867,7 @@ async function renderRegistros() {
 
   /* Barra de banco de horas (créditos do mês exibido) */
   const est = await estadoBanco(cfg);
-  const creditosMes = est.dias.filter(r => r.data.startsWith(mesRegistros)).reduce((t, r) => t + r.banco, 0);
+  const creditosMes = est.dias.filter(r => dataNoCiclo(r.data, mesRegistros)).reduce((t, r) => t + r.banco, 0);
   document.getElementById('regBanco').replaceChildren(
     h('div', { class: 'rb-col' }, icone('moedas'),
       h('div', {}, h('small', { text: 'Banco de horas' }),
@@ -3414,13 +3431,13 @@ async function dadosRelatorio(ym) {
   const batidas = await todasBatidas();
   const lancs = await listarStore('lancamentos');
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
-  const passado = ym < hoje().slice(0, 7);
+  const passado = ym < cicloDe(hoje());
   const hojeStr = passado ? diasDoMes(ym).at(-1) : hoje();
   const agoraMin = passado ? 1440 : minutos(agoraHora());
   const painel = gerarPainel(ym, cfg, batidas, lancs, hojeStr, agoraMin);
   const est = await estadoBanco(cfg);
   const linhas = montarLinhas(ym, cfg, batidas, lancs, justs, hojeStr);
-  const lancMes = lancs.filter(l => l.data.startsWith(ym)).sort((a, b) => (a.data < b.data ? -1 : 1));
+  const lancMes = lancs.filter(l => dataNoCiclo(l.data, ym)).sort((a, b) => (a.data < b.data ? -1 : 1));
   return { ym, painel, saldo: est.saldo, linhas, lancMes, justs };
 }
 
@@ -3430,7 +3447,7 @@ function construirRelatorio(rel) {
   const linha = valores => h('tr', {}, valores.map(v => h('td', { text: v || '—' })));
   return h('div', { class: 'rel' },
     h('h2', { text: 'Relatório de ponto' }),
-    h('div', { class: 'muted', text: `Período: ${rotuloMes(rel.ym)} · Gerado em ${new Date().toLocaleString('pt-BR')}` }),
+    h('div', { class: 'muted', text: `Período: ${rotuloMes(rel.ym)} (${periodoCiclo(rel.ym)}) · Gerado em ${new Date().toLocaleString('pt-BR')}` }),
     h('div', { class: 'grid', style: 'margin-top:10px' },
       tile(hhmm(p.trabalhadasMin), 'Horas trabalhadas'),
       tile(fmtMin(p.bancoMes), 'Créditos do banco no mês'),
@@ -3488,9 +3505,10 @@ async function abrirRelatorios() {
     const ano = ym.slice(0, 4);
     const abas = [], resumos = [];
     for (let m = 1; m <= 12; m++) {
-      const r = await dadosRelatorio(`${ano}-${String(m).padStart(2, '0')}`);
+      const ymc = `${ano}-${String(m).padStart(2, '0')}`;
+      const r = await dadosRelatorio(ymc);
       if (!r.linhas.length && !r.lancMes.length) continue;
-      const { pl, resumo } = planilhaMes(`${NOMES_MES[m - 1]} ${ano}`, r);
+      const { pl, resumo } = planilhaMes(`${NOMES_MES[m - 1]} ${ano} (${periodoCiclo(ymc).replace(/\//g, '.').replace(' a ', '-')})`, r);
       abas.push(pl); resumos.push(resumo);
     }
     if (!abas.length) { erroSheet(`Não há registros em ${ano} para exportar.`); return; }
@@ -3580,7 +3598,7 @@ const blocoIntegridade = () => {
 };
 
 async function abrirPacoteProva() {
-  const hojeYM = hoje().slice(0, 7);
+  const hojeYM = cicloDe(hoje());
   const de = h('input', { type: 'month', value: shiftMes(hojeYM, -1), max: hojeYM });
   const ate = h('input', { type: 'month', value: hojeYM, max: hojeYM });
   const comFotos = h('input', { type: 'checkbox', checked: true });
@@ -3588,7 +3606,7 @@ async function abrirPacoteProva() {
     if (!de.value || !ate.value || de.value > ate.value) return erroSheet('Período inválido.');
     erroSheet('');
     const enc = new TextEncoder();
-    const emPeriodo = d => d.slice(0, 7) >= de.value && d.slice(0, 7) <= ate.value;
+    const emPeriodo = d => cicloDe(d) >= de.value && cicloDe(d) <= ate.value;
     const cfg = await obterConfig();
     const batidas = (await todasBatidas()).filter(b => emPeriodo(b.data)).sort((a, b) => (a.data + a.hora < b.data + b.hora ? -1 : 1));
     const integ = await verificarIntegridade();
@@ -3637,7 +3655,7 @@ async function abrirValorHoras() {
   const div = h('input', { type: 'number', min: '1', value: String(r0.divisor) });
   const ad50 = h('input', { type: 'number', min: '50', value: String(r0.adicionalExtra) });
   const ad100 = h('input', { type: 'number', min: '50', value: String(r0.adicionalDomFer) });
-  const hojeYM = hoje().slice(0, 7);
+  const hojeYM = cicloDe(hoje());
   const mes = h('input', { type: 'month', value: hojeYM, max: hojeYM });
   const res = h('div', {});
   const mostrar = async () => {
@@ -3648,7 +3666,8 @@ async function abrirValorHoras() {
     const linha = (a, b2) => h('div', { class: 'proj-linha' }, h('span', { text: a }), h('b', { text: b2 }));
     res.replaceChildren(
       h('div', { class: 'sec-card' },
-        h('h3', { class: 'sec-h' }, icone('moedas'), `Estimativa de ${rotuloMes(ym)}`),
+        h('h3', { class: 'sec-h' }, icone('moedas'), `Estimativa de ${rotuloMes(ym)} (${periodoCiclo(ym)})`),
+        h('div', { class: 'muted', text: `Ciclo de ${periodoCiclo(ym)}: base do salário de ${rotuloMes(shiftMes(ym, 1))}.` }),
         linha('Valor da hora normal', brl(v.horaNormal)),
         linha(`Extras comuns (${hhmm(v.min50)}) com adicional`, brl(v.valor50)),
         linha(`Extras em domingo/feriado (${hhmm(v.min100)}) com adicional`, brl(v.valor100)),
@@ -3782,8 +3801,8 @@ async function abrirProjecao() {
 }
 
 async function abrirFechamento() {
-  const hojeYM = hoje().slice(0, 7);
-  const mes = h('input', { type: 'month', value: new Date().getDate() <= 10 ? shiftMes(hojeYM, -1) : hojeYM, max: hojeYM });
+  const hojeYM = cicloDe(hoje());
+  const mes = h('input', { type: 'month', value: Number(hoje().slice(8, 10)) >= DIA_INICIO_CICLO ? shiftMes(hojeYM, -1) : hojeYM, max: hojeYM });
   const corpo = h('div', {});
   const entradaHM = () => h('input', { type: 'text', placeholder: 'hh:mm', autocomplete: 'off', inputmode: 'text' });
   const render = async () => {
@@ -3845,12 +3864,12 @@ async function abrirFechamento() {
       return { emp, difs };
     };
     const fechar = async () => {
-      if (ym > hojeYM) return erroSheet('Não é possível fechar um mês futuro.');
+      if (ym > hojeYM) return erroSheet('Não é possível fechar um ciclo futuro.');
       const r = conferir(); if (!r) return;
       const avisos = [];
       if (p.alertas.length) avisos.push(`${p.alertas.length} alerta(s) pendente(s) no mês`);
       if (r.difs.length) avisos.push(`${r.difs.length} divergência(s) com a empresa`);
-      if (ym === hojeYM) avisos.push('o mês ainda não terminou');
+      if (ym === hojeYM) avisos.push('o ciclo ainda não terminou');
       const txt = `Fechar ${rotuloMes(ym)}? Batidas, lançamentos e exceções deste mês ficarão travados até a reabertura.${avisos.length ? '\n\nAtenção: ' + avisos.join('; ') + '.' : ''}`;
       if (!confirm(txt)) return;
       await criarCopia('antes de fechar mês');
@@ -4633,7 +4652,7 @@ function cartaoLancamento(l, justs) {
       h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` })));
 }
 
-let mesCal = hoje().slice(0, 7);
+let mesCal = cicloDe(hoje());
 async function renderCalendario() {
   const batidas = await todasBatidas();
   const lancs = await listarStore('lancamentos');
@@ -4647,6 +4666,7 @@ async function renderCalendario() {
     const marcas = d > hojeStr ? [] : marcasDoDia(porDia[d] || [], lancDia[d] || []);
     return h('button', { class: 'cal-cell' + (d === hojeStr ? ' hoje' : ''), type: 'button', onclick: () => abrirDiaCalendario(d) },
       h('div', { class: 'cal-dia', text: String(Number(d.slice(8))) }),
+      d.endsWith('-01') || d === diasDoMes(mesCal)[0] ? h('div', { class: 'cal-mes', text: NOMES_MES[Number(d.slice(5, 7)) - 1] }) : null,
       h('div', { class: 'dots' }, marcas.map(m => h('span', { class: 'dot ' + m }))));
   });
   document.getElementById('calendario-conteudo').replaceChildren(
@@ -4654,6 +4674,7 @@ async function renderCalendario() {
       h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: () => { mesCal = shiftMes(mesCal, -1); renderCalendario(); } }, icone('esq')),
       h('div', { class: 'mes-pilula' }, icone('calendario'), h('strong', { text: rotuloMes(mesCal) })),
       h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', onclick: () => { mesCal = shiftMes(mesCal, 1); renderCalendario(); } }, icone('dir'))),
+    linhaCiclo(mesCal),
     h('div', { class: 'legenda' }, h('div', { class: 'legenda-in' },
       h('span', {}, h('span', { class: 'dot completa' }), 'Completa'),
       h('span', {}, h('span', { class: 'dot pendencia' }), 'Pendência'),
