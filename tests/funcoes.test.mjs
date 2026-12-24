@@ -346,3 +346,44 @@ test('atípico: 4 batidas com entrada postergada mantém o intervalo; dia sem jo
 test('atípico: o mapa em memória nunca é gravado na configuração', () => {
   assert.equal('atipicos' in ctx.D.semExcecoesAuto(cfgAt(AT)), false);
 });
+
+/* ---------- Viagens da Garagem ---------- */
+vm.runInContext(';globalThis.G = { decTrilha, classificarViagem, referenciasLugares, notaViagem, estadoTrilha, resumoViagem, areaDaTrilha, areaContem, blocosDaArea, decRuas, mercator };', ctx);
+/* mesmo codificador da Garagem (encTrack) */
+const enc = pts => { let out = ''; const prev = [0, 0, 0, 0, 0]; for (const p of pts) { const cur = [Math.round(p[0] * 1e5), Math.round(p[1] * 1e5), Math.round(p[2] || 0), 0, 0]; for (let i = 0; i < 5; i++) { let v = cur[i] - prev[i]; v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); } prev.splice(0, 5, ...cur); } return out; };
+const CASA = [-23.96, -46.39], TERM = [-23.95, -46.30], MERC = [-23.97, -46.36];
+const run = (id, from, to, a, b, trk = true) => ({ id, from, to, startAt: '2026-12-23T10:12:00.000Z', endAt: '2026-12-23T10:48:00.000Z', durationMs: 36 * 60000, gpsKm: 14.23, trk: trk ? enc([[...a, 0], [...b, 2160]]) : '' });
+const REGRA = { ativo: true, casa: ['casa'], terminal: ['terminal xxxix', 'terminal'], decisoes: {} };
+const RUNS = [run('1', 'Casa', 'Terminal XXXIX', CASA, TERM), run('2', 'Terminal  XXXIX', 'CASA', TERM, CASA), run('3', 'Casa', 'Mercado', CASA, MERC), run('4', 'Terminal', 'Mercado', TERM, MERC), run('5', 'Mercado', 'Casa', MERC, CASA)];
+const REFS = ctx.G.referenciasLugares(RUNS, REGRA);
+const cl = (r, regra = REGRA, refs = REFS) => puro(ctx.G.classificarViagem(r, regra, refs));
+test('viagens: só casa ↔ terminal entram; mercado é ignorado nos dois sentidos', () => {
+  assert.deepEqual(RUNS.map(r => cl(r).sentido), ['ida', 'volta', null, null, null]);
+  assert.deepEqual(RUNS.map(r => cl(r).status), ['certa', 'certa', 'nenhuma', 'nenhuma', 'nenhuma']);
+});
+test('viagens: nome e GPS em desacordo viram dúvida; sem percurso vale o nome; decisão manual prevalece', () => {
+  assert.equal(cl(run('6', 'Casa', 'Serviço', CASA, TERM)).status, 'duvida');
+  assert.equal(cl(run('7', 'Casa', 'Terminal', CASA, MERC)).status, 'duvida');
+  assert.equal(cl(run('8', 'Casa', 'Terminal', CASA, TERM, false)).status, 'certa');
+  assert.equal(cl(RUNS[0], { ...REGRA, decisoes: { 1: 'nao' } }).status, 'nenhuma');
+  assert.equal(cl(RUNS[2], { ...REGRA, decisoes: { 3: 'ida' } }).sentido, 'ida');
+});
+test('viagens: resumo não leva coordenadas e nota compara com as batidas', () => {
+  const v = puro(ctx.G.resumoViagem(RUNS[0], 'ida'));
+  assert.equal(v.km, 14.2); assert.equal(v.durMin, 36); assert.ok(!('trk' in v) && !JSON.stringify(v).includes('23.9'));
+  const b = (tipo, hora) => ({ tipo, hora });
+  assert.equal(ctx.G.notaViagem({ sentido: 'ida', fim: '07:48' }, [b('entrada', '07:56:00')]).txt, 'entrada batida 8 min após chegar');
+  assert.ok(ctx.G.notaViagem({ sentido: 'ida', fim: '08:05' }, [b('entrada', '08:00:00')]).alerta);
+  assert.equal(ctx.G.notaViagem({ sentido: 'volta', inicio: '12:09' }, [b('entrada', '08:00:00'), b('saida', '12:00:00')]).txt, 'partida 9 min após a última batida');
+  assert.equal(ctx.G.notaViagem({ sentido: 'volta', inicio: '12:09' }, []), null);
+});
+test('viagens: posição interpolada no replay e área do mapa', () => {
+  const tr = ctx.G.decTrilha(RUNS[0].trk);
+  const e = ctx.G.estadoTrilha(tr, 1080);
+  assert.ok(Math.abs(e.lon + 46.345) < 1e-4); assert.ok(e.kmh > 10 && e.kmh < 20);
+  const g = ctx.G.areaDaTrilha(tr);
+  assert.ok(tr.every(p => { const [x, y] = ctx.G.mercator(p[0], p[1]); return x > g.x0 && x < g.x1 && y > g.y0 && y < g.y1; }));
+  assert.ok(Math.abs((g.x1 - g.x0) / (g.y1 - g.y0) - 0.95) < 1e-6);
+  assert.ok(puro(ctx.G.blocosDaArea(g)).length >= 1);
+  assert.equal(ctx.G.decTrilha('').length, 0); assert.equal(ctx.G.decTrilha(null).length, 0);
+});

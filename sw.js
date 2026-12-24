@@ -21,10 +21,11 @@ self.addEventListener('install', e => {
   self.skipWaiting();
 });
 
+/* Só apaga caches deste app: os outros apps do mesmo endereço (ex.: Garagem) dividem o mesmo armazenamento */
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(chaves => Promise.all(chaves.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(chaves => Promise.all(chaves.filter(k => k.startsWith('ponto-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

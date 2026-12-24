@@ -568,6 +568,25 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 .passo .passo-na{font-size:min(12px,3vw)!important;font-weight:600;white-space:nowrap}
 .at-acoes{display:grid;gap:12px;margin:14px 0}
 .at-acoes .btn{width:100%;margin:0}
+
+/* ---------- Viagens ---------- */
+.via-item{display:flex;align-items:center;gap:12px;width:100%;padding:12px 4px;border-top:1px solid var(--line);color:#fff}
+.via-item > .ico{flex:none;width:28px;height:28px;color:#7dd3fc}
+.via-item .via-txt{flex:1;min-width:0}
+.via-item strong,.via-item .via-txt span{display:block}
+.via-item .via-txt span{font-size:13.5px;color:#cfe3ff;margin-top:2px}
+.via-item .via-txt span.alerta{color:#fbbf24}
+.via-play{flex:none;width:48px;height:48px;border-radius:50%;border:2px solid rgba(120,200,255,.9);background:var(--grad-sec);color:#fff;display:grid;place-items:center;cursor:pointer}
+.via-play .ico{width:22px;height:22px}
+.via-dia{font-weight:800;margin-top:14px}
+.rp-tela{width:100%;aspect-ratio:.95;display:block;border-radius:16px;border:2px solid rgba(96,180,255,.95);background:#061339;touch-action:pan-y}
+.rp-info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0;text-align:center}
+.rp-info b{display:block;font-size:20px;color:#fbbf24}
+.rp-info span{font-size:12px;color:#cfe3ff}
+.rp-vel{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.rp-vel button{min-height:44px;border-radius:12px;border:2px solid rgba(96,180,255,.6);background:rgba(4,14,48,.8);color:#fff;font:700 15px inherit;font-family:inherit}
+.rp-vel button[aria-pressed=true]{background:var(--grad-prim);color:#3a2400}
+.rp-seek{width:100%;height:40px;padding:0}
 </style>
 </head>
 <body>
@@ -632,6 +651,12 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
     <div class="reg-banco" id="regBanco"></div>
   </section>
 
+  <section id="t-viagens" hidden>
+    <div class="mes-nav" id="mesViaNav"></div>
+    <div id="viaCiclo"></div>
+    <div id="lista-viagens"></div>
+  </section>
+
   <section id="t-lancamentos" hidden>
     <button class="btn prim ico-btn" id="btnNovoLanc" type="button"><span class="ico" data-ico="mais"></span><span>Novo lançamento</span></button>
     <button class="btn sec ico-btn" id="btnNovoAtipico" type="button"><span class="ico" data-ico="balanca"></span><span>Registrar dia atípico</span></button>
@@ -661,6 +686,7 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 <div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
 <div class="drawer" id="drawer"><div class="drawer-box">
   <strong>Mais</strong>
+  <button type="button" data-tela="viagens">Viagens</button>
   <button type="button" data-tela="lancamentos">Lançamentos</button>
   <button type="button" data-tela="justificativas">Justificativas</button>
 </div></div>
@@ -1085,6 +1111,7 @@ const validarBackup = async textoArquivo => {
     if (new Set(d[c].map(x => x.id)).size !== d[c].length) return { ok: false, msg: `IDs repetidos em ${c}.` };
   }
   if (d.fechamentos !== undefined && !Array.isArray(d.fechamentos)) return { ok: false, msg: 'Coleção inválida: fechamentos.' };
+  if (d.viagens !== undefined && !Array.isArray(d.viagens)) return { ok: false, msg: 'Coleção inválida: viagens.' };
   if (d.cadeia !== undefined && !Array.isArray(d.cadeia)) return { ok: false, msg: 'Coleção inválida: cadeia.' };
   if (!d.config || d.config.id !== 'principal' || !Array.isArray(d.config.versoes)) {
     return { ok: false, msg: 'Configuração ausente ou inválida.' };
@@ -1854,6 +1881,117 @@ const planejarMesclagem = (locais, importadas, opcoes = {}) => {
 };
 /* Sugestão padrão para um conflito: o lado alterado por último; sem carimbo nos dois lados, mantém o local */
 const ladoMaisRecente = c => (c.local.atualizadoEm && c.importada.atualizadoEm && c.importada.atualizadoEm > c.local.atualizadoEm ? 'arquivo' : 'local');
+
+/* ---------- Viagens da Garagem (casa ↔ terminal) ----------
+   Leitura apenas: a Garagem da Família grava no mesmo navegador; aqui se decide o que é ida, volta ou nenhuma das duas. */
+const RAIO_LUGAR_M = 300;
+const normLugar = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/* Trilha compacta da Garagem: diferenças de lat, lon, segundo, limite da via e excesso */
+const decTrilha = str => {
+  const out = [];
+  if (typeof str !== 'string' || !str || str.length > 60000 || !/^[?-~]+$/.test(str)) return out;
+  const cur = [0, 0, 0, 0, 0]; let i = 0;
+  while (i < str.length) {
+    for (let k = 0; k < 5; k++) {
+      let sh = 0, r = 0, b;
+      do { if (i >= str.length || sh > 30) return out; b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32);
+      cur[k] += (r & 1) ? ~(r >> 1) : (r >> 1);
+    }
+    const la = cur[0] / 1e5, lo = cur[1] / 1e5;
+    if (Math.abs(la) <= 90 && Math.abs(lo) <= 180 && cur[2] >= 0) out.push([la, lo, cur[2]]);
+  }
+  return out;
+};
+const distM = (a, b) => {
+  const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos((a[0] + b[0]) / 2 * r), y = (b[0] - a[0]) * r;
+  return Math.hypot(x, y) * 6371000;
+};
+const mediana = v => { const o = [...v].sort((a, b) => a - b); return o[Math.floor(o.length / 2)]; };
+/* Onde ficam casa e terminal: mediana dos pontos de saída e chegada das viagens com esses nomes. Calculado na hora, nunca gravado. */
+const referenciasLugares = (runs, regra) => {
+  const pts = { casa: [], terminal: [] };
+  runs.forEach(r => {
+    const tr = decTrilha(r.trk);
+    if (tr.length < 2) return;
+    [[r.from, tr[0]], [r.to, tr[tr.length - 1]]].forEach(([nome, pt]) => {
+      const n = normLugar(nome);
+      if (regra.casa.includes(n)) pts.casa.push(pt); else if (regra.terminal.includes(n)) pts.terminal.push(pt);
+    });
+  });
+  const centro = l => (l.length ? [mediana(l.map(p => p[0])), mediana(l.map(p => p[1]))] : null);
+  return { casa: centro(pts.casa), terminal: centro(pts.terminal) };
+};
+/* certa: entra sozinha. duvida: nome e GPS discordam, o usuário decide. nenhuma: não é deste trajeto. */
+const classificarViagem = (run, regra, refs) => {
+  const dec = (regra.decisoes || {})[run.id];
+  if (dec) return dec === 'nao' ? { status: 'nenhuma', sentido: null, manual: true } : { status: 'certa', sentido: dec, manual: true };
+  const de = normLugar(run.from), para = normLugar(run.to);
+  const porNome = regra.casa.includes(de) && regra.terminal.includes(para) ? 'ida' : regra.terminal.includes(de) && regra.casa.includes(para) ? 'volta' : null;
+  const tr = refs?.casa && refs?.terminal ? decTrilha(run.trk) : [];
+  if (tr.length < 2) return { status: porNome ? 'certa' : 'nenhuma', sentido: porNome };
+  const a = tr[0], b = tr[tr.length - 1], perto = (p, q) => distM(p, q) <= RAIO_LUGAR_M;
+  const porGps = perto(a, refs.casa) && perto(b, refs.terminal) ? 'ida' : perto(a, refs.terminal) && perto(b, refs.casa) ? 'volta' : null;
+  if (porNome && porNome === porGps) return { status: 'certa', sentido: porNome };
+  if (porNome || porGps) return { status: 'duvida', sentido: porNome || porGps, motivo: porNome ? 'o nome bate, mas o GPS mostra outro lugar' : 'o GPS bate, mas o nome é outro' };
+  return { status: 'nenhuma', sentido: null };
+};
+const isoLocal = iso => { const d = new Date(iso); return { data: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, hm: `${p2(d.getHours())}:${p2(d.getMinutes())}` }; };
+/* Só o resumo é copiado: horários, duração e km. O traçado fica na Garagem. */
+const resumoViagem = (run, sentido) => {
+  const i = isoLocal(run.startAt), f = isoLocal(run.endAt);
+  const odo = Number(run.endKm) - Number(run.startKm);
+  return { id: run.id, data: sentido === 'ida' ? f.data : i.data, sentido, inicio: i.hm, fim: f.hm, inicioISO: run.startAt, durMin: Math.round((Number(run.durationMs) || 0) / 60000), km: Number(run.gpsKm) > 0 ? Math.round(run.gpsKm * 10) / 10 : odo > 0 ? odo : null };
+};
+/* Relação entre a viagem e as batidas do mesmo dia */
+const notaViagem = (v, batidasDia) => {
+  const p = Object.fromEntries(batidasDia.map(b => [b.tipo, b]));
+  if (v.sentido === 'ida' && p.entrada) {
+    const d = minutos(p.entrada.hora) - minutos(v.fim);
+    return d >= 0 ? { txt: `entrada batida ${d} min após chegar` } : { txt: `entrada batida ${-d} min antes de a viagem terminar`, alerta: true };
+  }
+  const ult = p.saida || (!p.retorno_intervalo && p.saida_intervalo) || null;
+  if (v.sentido === 'volta' && ult) {
+    const d = minutos(v.inicio) - minutos(ult.hora);
+    return d >= 0 ? { txt: `partida ${d} min após a última batida` } : { txt: `partida ${-d} min antes da última batida`, alerta: true };
+  }
+  return null;
+};
+/* Posição, velocidade e distância no segundo t da trilha */
+const estadoTrilha = (tr, t) => {
+  const ult = tr[tr.length - 1];
+  if (t <= tr[0][2]) return { lat: tr[0][0], lon: tr[0][1], kmh: 0, i: 0 };
+  if (t >= ult[2]) return { lat: ult[0], lon: ult[1], kmh: 0, i: tr.length - 1 };
+  let a = 0, b = tr.length - 1;
+  while (b - a > 1) { const m = (a + b) >> 1; if (tr[m][2] <= t) a = m; else b = m; }
+  const dt = tr[b][2] - tr[a][2] || 1, f = (t - tr[a][2]) / dt;
+  return { lat: tr[a][0] + f * (tr[b][0] - tr[a][0]), lon: tr[a][1] + f * (tr[b][1] - tr[a][1]), kmh: distM(tr[a], tr[b]) / dt * 3.6, i: a };
+};
+/* Mapa de fundo: projeção de Mercator de 0 a 1 e blocos de ruas de zoom 12 da Garagem */
+const mercator = (lat, lon) => { const r = lat * Math.PI / 180; return [(lon + 180) / 360, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2]; };
+const areaDaTrilha = (tr, prop = 0.95) => {
+  const m = tr.map(p => mercator(p[0], p[1]));
+  let x0 = Math.min(...m.map(q => q[0])), x1 = Math.max(...m.map(q => q[0])), y0 = Math.min(...m.map(q => q[1])), y1 = Math.max(...m.map(q => q[1]));
+  let w = Math.max((x1 - x0) * 1.2, 2e-5), a = Math.max((y1 - y0) * 1.2, 2e-5);
+  if (w / a < prop) w = a * prop; else a = w / prop;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return { x0: cx - w / 2, x1: cx + w / 2, y0: cy - a / 2, y1: cy + a / 2 };
+};
+const areaContem = (g, p) => g.x0 <= p.x0 && g.x1 >= p.x1 && g.y0 <= p.y0 && g.y1 >= p.y1;
+const blocosDaArea = g => {
+  const n = 4096, out = [];
+  for (let x = Math.floor(g.x0 * n); x <= Math.floor(g.x1 * n); x++) for (let y = Math.floor(g.y0 * n); y <= Math.floor(g.y1 * n); y++) out.push(`${x}-${y}`);
+  return out;
+};
+const decRuas = (nome, j) => {
+  const [x, y] = nome.split('-').map(Number), n = 4096;
+  const ox = Math.round((x / n * 360 - 180) * 1e5), oy = Math.round(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI * 1e5);
+  return j.w.map(([classe, , ni, , str]) => {
+    const pts = []; let la = oy, lo = ox, i = 0;
+    const ler = () => { let sh = 0, r = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32 && i < str.length); return r & 1 ? ~(r >> 1) : r >> 1; };
+    while (i < str.length) { la += ler(); if (i >= str.length) break; lo += ler(); pts.push(mercator(la / 1e5, lo / 1e5)); }
+    return { classe, nome: j.n[ni] || '', pts };
+  }).filter(r => r.pts.length > 1);
+};
 /*FUNC-FIM*/
 
 
@@ -1952,7 +2090,7 @@ function pedirFoto(cb, aoCapturar) { abrirCamera(cb, aoCapturar); }
 let db;
 function abrirDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('ponto-db', 8);
+    const r = indexedDB.open('ponto-db', 9);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('batidas')) {
@@ -1985,6 +2123,12 @@ function abrirDB() {
       if (!d.objectStoreNames.contains('cadeia')) {
         d.createObjectStore('cadeia', { keyPath: 'seq' });   /* livro encadeado por hash das batidas */
       }
+      if (!d.objectStoreNames.contains('viagens')) {
+        d.createObjectStore('viagens', { keyPath: 'id' }).createIndex('data', 'data');   /* resumo das viagens casa ↔ terminal */
+      }
+      if (!d.objectStoreNames.contains('mapas')) {
+        d.createObjectStore('mapas', { keyPath: 'id' });   /* imagem fixa do mapa da rota (só neste aparelho, fora do backup) */
+      }
       if (!d.objectStoreNames.contains('handles')) {
         d.createObjectStore('handles', { keyPath: 'id' });   /* pasta escolhida para a cópia externa (só neste aparelho) */
       }
@@ -2002,7 +2146,8 @@ function abrirDB() {
         cur.continue();
       };
     };
-    r.onsuccess = () => { db = r.result; semear().then(res, rej); };
+    r.onblocked = () => mostrarErro('Feche as outras abas do Registro de Ponto para concluir a atualização.');
+    r.onsuccess = () => { db = r.result; db.onversionchange = () => db.close(); semear().then(res, rej); };
     r.onerror = () => rej(r.error);
   });
 }
@@ -2259,6 +2404,7 @@ async function renderInicio() {
     btnBanco('grafico', 'Jornada e banco de horas', abrirConfiguracoes),
     btnBanco('ampulheta', 'Projeção e vencimentos', abrirProjecao),
     btnBanco('balanca', 'Registrar dia atípico', () => abrirFormAtipico()),
+    btnBanco('carro', 'Viagens casa e terminal', () => mostrarTela('viagens')),
     btnBanco('cadeado', 'Fechamento mensal', abrirFechamento),
     btnBanco('moedas', 'Valor das horas (R$)', abrirValorHoras),
     btnBanco('sino', 'Alarmes e lembretes', abrirAlarmes),
@@ -2269,6 +2415,8 @@ async function renderInicio() {
 
 /* Ícones do Início (SVG estático, sem texto do usuário) */
 const ICONES = {
+  carro: '<svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5a2 2 0 012-1.500h8a2 2 0 012 1.500l2 5v4zM4 12h16"/><circle cx="7.500" cy="16.500" r="2"/><circle cx="16.500" cy="16.500" r="2"/></svg>',
+  tocar: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
   editar: '<svg viewBox="0 0 24 24"><path d="M12 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2v-6"/><path d="M18.500 3.500a2 2 0 013 3L12 16l-4 1 1-4z"/></svg>',
   clipe: '<svg viewBox="0 0 24 24"><path d="M20 11.500l-8 8a5 5 0 01-7-7l8.500-8.500a3.500 3.500 0 015 5L10 17.500a2 2 0 01-3-3l7.500-7.500"/></svg>',
   estetoscopio: '<svg viewBox="0 0 24 24"><path d="M6 3v6a4 4 0 008 0V3M4 3h4M12 3h4"/><path d="M10 13v2a5 5 0 0010 0v-2"/><circle cx="20" cy="11" r="2"/></svg>',
@@ -3187,6 +3335,8 @@ async function renderRegistros() {
   todas.forEach(b => { (grupos[b.data] ??= []).push(b); });
   const lancPorDia = {};
   lancs.forEach(l => { (lancPorDia[l.data] ??= []).push(l); });
+  const viaPorDia = {};
+  registrosDoMes(await listarViagens(), mesRegistros).forEach(v => { (viaPorDia[v.data] ??= []).push(v); });
   const datas = [...new Set([...Object.keys(grupos), ...Object.keys(lancPorDia)])].sort().reverse();
   if (diasAbertosMes !== mesRegistros) { diasAbertos = new Set([datas[0]]); diasAbertosMes = mesRegistros; }
   for (const d of datas) {
@@ -3214,7 +3364,10 @@ async function renderRegistros() {
       if (abre) diasAbertos.add(d); else diasAbertos.delete(d);
     });
     for (const l of (lancPorDia[d] || [])) corpo.append(cartaoLancamento(l, justs));
+    const vd = viaPorDia[d] || [];
+    vd.filter(v => v.sentido === 'ida').forEach(v => corpo.append(cartaoViagem(v, bd)));
     for (const b of [...bd].sort((a, c) => idxSeq(a.tipo) - idxSeq(c.tipo))) corpo.append(await itemBatida(b, justs));
+    vd.filter(v => v.sentido === 'volta').forEach(v => corpo.append(cartaoViagem(v, bd)));
     corpo.append(h('button', { class: 'btn sec ico-btn', type: 'button', onclick: () => abrirCartao(d) }, icone('documento'), h('span', { text: 'Gerar cartão do dia' })));
     lista.append(card);
   }
@@ -3682,6 +3835,7 @@ async function abrirAtipico(id) {
       checks.map(c => h('div', { class: 'at-check ' + (c.ok ? 'ok' : 'falta') }, h('b', { text: c.ok ? '✓' : '○' }), h('span', { text: c.txt })))),
     h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('chat'), 'Orientações recebidas'),
       at.orientacoes.length ? at.orientacoes.map(o => itemOrientacao(o)) : h('div', { class: 'muted', text: 'Nenhuma orientação registrada.' })),
+    ...(await blocoViagensDoDia(l.data, bd)),
     l.descricao ? h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('editar'), 'Relato'), h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere', text: l.descricao })) : null,
     h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('clipe'), 'Documentos'),
       l.anexos.length ? l.anexos.map(a => h('div', {},
@@ -3998,6 +4152,7 @@ async function montarBackup() {
     auditoria: await listarStore('auditoria'),
     config: semExcecoesAuto(cfg),
     fechamentos: await listarStore('fechamentos'),
+    viagens: await listarStore('viagens'),
     cadeia: await listarStore('cadeia')
   };
   const texto = JSON.stringify(dados);
@@ -4039,6 +4194,7 @@ async function importarBackup(arquivo) {
   const nomes = ['batidas', 'fotos', 'justificativas', 'lancamentos', 'auditoria', 'config'];
   if (Array.isArray(d.fechamentos)) nomes.push('fechamentos');
   if (Array.isArray(d.cadeia)) nomes.push('cadeia');
+  if (Array.isArray(d.viagens)) nomes.push('viagens');
   const tx = db.transaction(nomes, 'readwrite');
   nomes.forEach(n => tx.objectStore(n).clear());
   batidas.forEach(b => {
@@ -4051,6 +4207,7 @@ async function importarBackup(arquivo) {
   d.auditoria.forEach(a => tx.objectStore('auditoria').put(a));
   if (Array.isArray(d.fechamentos)) d.fechamentos.forEach(f => tx.objectStore('fechamentos').put(f));
   if (Array.isArray(d.cadeia)) d.cadeia.forEach(e => tx.objectStore('cadeia').put(e));
+  if (Array.isArray(d.viagens)) d.viagens.forEach(e => tx.objectStore('viagens').put(e));
   tx.objectStore('config').put(semExcecoesAuto(d.config));
   await new Promise((res, rej) => {
     tx.oncomplete = res;
@@ -4385,6 +4542,8 @@ async function mesclarBackup(arquivo) {
     void copia;
     let gravadas = 0, puladas = 0, atualizadas = 0, lancs = 0;
     for (const j of justNovas) await salvar('justificativas', j);
+    const vLocais = new Set((await listarStore('viagens')).map(x => x.id));
+    for (const x of d.viagens || []) if (!vLocais.has(x.id)) await salvar('viagens', x);
     const gravaBatida = async b => {
       if (!(await checarMesAberto(b.data)).ok) { puladas++; return false; }
       const { foto, ...resto } = b;
@@ -5373,8 +5532,294 @@ async function abrirDiaCalendario(d) {
             motivoDe(b) ? h('div', { class: 'linha2', text: `Motivo: ${motivoDe(b)}` }) : null,
             (b.pendenteMotivo || b.pendenteMotivoEntrada) ? h('div', { class: 'linha2', text: 'Motivo pendente' }) : null)))
       : h('div', { class: 'muted', text: 'Sem batidas neste dia.' }),
+    ...(await blocoViagensDoDia(d, bd)),
     lc.some(l => l.atipico) ? null : h('button', { class: 'btn sec ico-btn', type: 'button', style: 'margin-top:12px', onclick: () => abrirFormAtipico(null, d) }, icone('balanca'), h('span', { text: 'Registrar dia atípico' })));
   abrirSheet(formatarData(d), corpo, 'calendario');
+}
+
+/* ---------- Viagens casa ↔ terminal, lidas da Garagem da Família ---------- */
+const CHAVE_GARAGEM = 'civicGarageData_v1';
+const PASTA_GARAGEM = '/Garagem-Familia-Delgado-Rocha/';
+const NOME_SENTIDO = { ida: 'Ida ao terminal', volta: 'Volta para casa' };
+let exemploGaragem = null;   /* viagens fictícias, só na memória, para ver a tela onde a Garagem não existe */
+let mesViagens = cicloDe(hoje());
+const corridasGaragem = () => {
+  if (exemploGaragem) return exemploGaragem.runs;
+  try {
+    const d = JSON.parse(localStorage.getItem(CHAVE_GARAGEM) || 'null');
+    if (!d) return null;
+    return (Array.isArray(d.timedRuns) ? d.timedRuns : []).filter(r => r && r.id && r.startAt && r.endAt && !isNaN(new Date(r.startAt)) && !isNaN(new Date(r.endAt)));
+  } catch { return null; }
+};
+const regraViagens = async () => exemploGaragem ? exemploGaragem.regra : ((await obterConfig())?.viagens || { ativo: false, casa: [], terminal: [], decisoes: {} });
+const avaliarCorridas = (runs, regra) => { const refs = referenciasLugares(runs, regra); return runs.map(run => ({ run, ...classificarViagem(run, regra, refs) })); };
+const listarViagens = async () => exemploGaragem
+  ? avaliarCorridas(exemploGaragem.runs, exemploGaragem.regra).filter(x => x.status === 'certa').map(x => resumoViagem(x.run, x.sentido))
+  : listarStore('viagens');
+/* Copia o resumo das viagens novas ou alteradas. Viagem apagada na Garagem continua aqui, sem replay. */
+async function sincronizarViagens() {
+  if (exemploGaragem) return 0;
+  const regra = await regraViagens();
+  if (!regra.ativo) return 0;
+  const runs = corridasGaragem();
+  if (!runs) return 0;
+  const salvas = new Map((await listarStore('viagens')).map(v => [v.id, v]));
+  let mudou = 0;
+  for (const x of avaliarCorridas(runs, regra)) {
+    const atual = salvas.get(x.run.id);
+    if (x.status === 'certa') {
+      const v = resumoViagem(x.run, x.sentido);
+      if (estavel(v) !== estavel(atual)) { await salvar('viagens', v); mudou++; }
+    } else if (atual) { await remover('viagens', atual.id); mudou++; }
+  }
+  return mudou;
+}
+const decidirViagem = async (id, decisao) => {
+  if (exemploGaragem) exemploGaragem.regra.decisoes[id] = decisao;
+  else {
+    const cfg = await obterConfig();
+    await salvar('config', { ...cfg, viagens: { ...cfg.viagens, decisoes: { ...(cfg.viagens?.decisoes || {}), [id]: decisao } } });
+    if (decisao === 'nao') await remover('viagens', id);
+    await auditar('editou', 'viagem', id, decisao === 'nao' ? 'viagem tirada do Registro de Ponto' : `viagem incluída como ${NOME_SENTIDO[decisao].toLowerCase()}`);
+    await sincronizarViagens();
+  }
+  await renderViagens();
+};
+function cartaoViagem(v, bd, comTirar = false) {
+  const nota = notaViagem(v, bd);
+  return h('div', { class: 'via-item' }, icone('carro'),
+    h('div', { class: 'via-txt' },
+      h('strong', { text: `${v.sentido === 'ida' ? 'Ida' : 'Volta'} ${v.inicio} às ${v.fim}` }),
+      h('span', { text: `${v.durMin} min${v.km ? ` · ${String(v.km).replace('.', ',')} km` : ''}` }),
+      nota ? h('span', { class: nota.alerta ? 'alerta' : '', text: nota.txt }) : null,
+      comTirar ? h('button', { class: 'btn sec auto', type: 'button', style: 'margin-top:8px', text: 'Não é minha', onclick: () => { if (confirm('Tirar esta viagem do Registro de Ponto? Na Garagem ela continua igual.')) decidirViagem(v.id, 'nao'); } }) : null),
+    h('button', { class: 'via-play', type: 'button', 'aria-label': `Ver replay da ${v.sentido} das ${v.inicio}`, onclick: () => abrirReplay(v) }, icone('tocar')));
+}
+async function blocoViagensDoDia(d, bd) {
+  const l = (await listarViagens()).filter(v => v.data === d).sort((a, b) => (a.inicioISO < b.inicioISO ? -1 : 1));
+  return l.length ? [h('div', { class: 'muted', style: 'margin-top:12px', text: 'Viagens' }), ...l.map(v => cartaoViagem(v, bd))] : [];
+}
+
+async function renderViagens() {
+  await sincronizarViagens().catch(() => {});
+  const nav = passo => () => { mesViagens = shiftMes(mesViagens, passo); renderViagens(); };
+  document.getElementById('mesViaNav').replaceChildren(
+    h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: nav(-1) }, icone('esq')),
+    h('div', { class: 'mes-pilula' }, h('small', { text: 'VIAGENS' }), h('div', { class: 'mp-linha' }, icone('carro'), h('strong', { text: rotuloMes(mesViagens) }))),
+    h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', onclick: nav(1) }, icone('dir')));
+  document.getElementById('viaCiclo').replaceChildren(linhaCiclo(mesViagens));
+  const lista = document.getElementById('lista-viagens');
+  const regra = await regraViagens();
+  const runs = corridasGaragem();
+  const viagens = registrosDoMes(await listarViagens(), mesViagens).sort((a, b) => (a.inicioISO < b.inicioISO ? 1 : -1));
+  if (!regra.ativo) {
+    lista.replaceChildren(h('div', { class: 'card' }, h('h3', { class: 'sec-h' }, icone('carro'), 'Viagens da Garagem'),
+      runs ? h('p', { text: `Encontrei ${runs.length} viagem(ns) cronometrada(s) na Garagem. Diga qual lugar é sua casa e qual é o terminal; as outras viagens são ignoradas.` })
+        : h('p', { text: 'Não encontrei a Garagem neste navegador. Abra os dois aplicativos no mesmo navegador e no mesmo aparelho.' }),
+      runs ? h('button', { class: 'btn prim', type: 'button', text: 'Escolher casa e terminal', onclick: abrirConfigViagens })
+        : h('button', { class: 'btn sec', type: 'button', text: 'Ver com viagens de exemplo', onclick: ligarExemplo })));
+    return;
+  }
+  const bats = {};
+  (await todasBatidas()).forEach(b => { (bats[b.data] ??= []).push(b); });
+  const aval = runs ? avaliarCorridas(runs, regra) : [];
+  const duvidas = aval.filter(x => x.status === 'duvida');
+  const outras = aval.filter(x => x.status === 'nenhuma').sort((a, b) => (a.run.startAt < b.run.startAt ? 1 : -1)).slice(0, 30);
+  const descRun = r => { const i = isoLocal(r.startAt), f = isoLocal(r.endAt); return `${fmtDataBR(i.data)}, ${i.hm} às ${f.hm} · ${r.from} → ${r.to}`; };
+  const escolher = (x, op) => h('div', { class: 'at-duas', style: 'margin-top:8px' }, op.map(([d, t]) => h('button', { class: 'btn sec', type: 'button', text: t, onclick: () => decidirViagem(x.run.id, d) })));
+  const media = s => { const l = viagens.filter(v => v.sentido === s); return l.length ? `${Math.round(l.reduce((t, v) => t + v.durMin, 0) / l.length)} min` : '—'; };
+  const itens = [];
+  let dia = '';
+  viagens.forEach(v => { if (v.data !== dia) { dia = v.data; itens.push(h('div', { class: 'via-dia', text: formatarData(dia) })); } itens.push(cartaoViagem(v, bats[v.data] || [], true)); });
+  lista.replaceChildren(...[
+    exemploGaragem ? h('div', { class: 'card' }, h('strong', { text: 'Dados de exemplo' }), h('div', { class: 'muted', text: 'Viagens fictícias, nada é gravado.' }), h('button', { class: 'btn sec', type: 'button', text: 'Sair do exemplo', onclick: () => { exemploGaragem = null; renderViagens(); } })) : null,
+    !runs ? h('div', { class: 'card' }, h('div', { class: 'muted', text: 'A Garagem não foi encontrada neste navegador. As viagens já copiadas aparecem, mas o replay não abre.' })) : null,
+    ...duvidas.map(x => h('div', { class: 'card' }, h('strong', { text: `Parece ser ${NOME_SENTIDO[x.sentido].toLowerCase()}. Incluir?` }),
+      h('div', { class: 'muted', text: descRun(x.run) }), h('div', { class: 'muted', text: `Por que pergunto: ${x.motivo}.` }), escolher(x, [[x.sentido, 'Incluir'], ['nao', 'Não incluir']]))),
+    h('div', { class: 'card' }, h('div', { class: 'proj-linha' }, h('span', { text: 'Viagens no período' }), h('b', { text: String(viagens.length) })),
+      h('div', { class: 'proj-linha' }, h('span', { text: 'Duração média da ida' }), h('b', { text: media('ida') })),
+      h('div', { class: 'proj-linha' }, h('span', { text: 'Duração média da volta' }), h('b', { text: media('volta') })),
+      itens.length ? itens : h('div', { class: 'muted', style: 'margin-top:12px', text: 'Nenhuma viagem entre casa e terminal neste período.' })),
+    outras.length ? h('details', { class: 'card' }, h('summary', { text: `Incluir outra viagem à mão (${outras.length})` }),
+      outras.map(x => h('div', { style: 'margin-top:14px' }, h('div', { class: 'muted', text: descRun(x.run) }), escolher(x, [['ida', 'É ida'], ['volta', 'É volta']])))) : null,
+    exemploGaragem ? null : h('button', { class: 'btn sec', type: 'button', text: 'Casa, terminal e mapa', onclick: abrirConfigViagens })
+  ].filter(Boolean));
+}
+
+async function abrirConfigViagens() {
+  const runs = corridasGaragem() || [];
+  const cfg = await obterConfig();
+  const atual = cfg.viagens || { ativo: false, casa: [], terminal: [], decisoes: {} };
+  const lugares = new Map();
+  runs.forEach(r => [r.from, r.to].forEach(n => { const k = normLugar(n); if (!k) return; const x = lugares.get(k) || { nome: n, n: 0 }; x.n++; lugares.set(k, x); }));
+  [...atual.casa, ...atual.terminal].forEach(k => { if (!lugares.has(k)) lugares.set(k, { nome: k, n: 0 }); });
+  const palpite = k => atual.casa.includes(k) ? 'casa' : atual.terminal.includes(k) ? 'terminal' : atual.ativo ? '' : k === 'casa' ? 'casa' : /xxxix|terminal|trabalho/.test(k) ? 'terminal' : '';
+  const selects = [...lugares].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => {
+    const s = h('select', { 'data-lugar': k }, [['', 'Outro lugar (ignorar)'], ['casa', 'Minha casa'], ['terminal', 'Terminal']].map(([v, t]) => h('option', { value: v, text: t, ...(palpite(k) === v ? { selected: true } : {}) })));
+    return { k, s, el: campo(`${x.nome} (${x.n}x)`, s) };
+  });
+  const gravar = async ativo => {
+    erroSheet('');
+    const de = v => selects.filter(x => x.s.value === v).map(x => x.k);
+    if (ativo && (!de('casa').length || !de('terminal').length)) return erroSheet('Marque pelo menos um lugar como casa e um como terminal.');
+    const c = await obterConfig();
+    await salvar('config', { ...c, viagens: { ...atual, ativo, casa: de('casa'), terminal: de('terminal') } });
+    await auditar('editou', 'configuracao', 'principal', ativo ? 'viagens da Garagem ligadas' : 'viagens da Garagem desligadas');
+    if (!ativo) for (const v of await listarStore('viagens')) await remover('viagens', v.id);
+    fecharSheet();
+    await renderViagens();
+  };
+  abrirSheet('Casa e terminal', h('div', {},
+    h('div', { class: 'sec-card' }, h('div', { class: 'muted', text: 'Lugares usados nas viagens cronometradas da Garagem. Se o mesmo lugar tem mais de um nome, marque todos.' }),
+      selects.length ? selects.map(x => x.el) : h('p', { text: 'Nenhuma viagem cronometrada na Garagem ainda.' })),
+    h('div', { class: 'sec-card' }, h('div', { class: 'muted', text: 'São copiados só horários, duração e km. O percurso fica na Garagem e é lido apenas ao abrir o replay. As viagens não entram nos relatórios nem no relato em PDF.' })),
+    h('div', { class: 'at-acoes' },
+      h('button', { class: 'btn prim', type: 'button', text: 'Salvar', onclick: () => gravar(true) }),
+      h('button', { class: 'btn sec', type: 'button', text: 'Apagar imagem do mapa', onclick: async () => { await remover('mapas', 'rota'); erroSheet('Imagem apagada. Ela é refeita no próximo replay.'); } }),
+      atual.ativo ? h('button', { class: 'btn perigo', type: 'button', text: 'Desligar e apagar as viagens daqui', onclick: () => { if (confirm('Apagar as viagens copiadas para o Registro de Ponto? Na Garagem nada muda.')) gravar(false); } }) : null)), 'carro');
+}
+
+/* Imagem fixa do mapa: desenhada uma vez com as ruas que a própria Garagem traz (pasta vias/), sem servidor externo */
+async function blocoDeRuas(nome) {
+  let r = null;
+  try {
+    for (const c of ['garagem-vias-pack']) {
+      if (!(await caches.has(c))) continue;
+      const cache = await caches.open(c);
+      const chave = (await cache.keys()).find(k => k.url.endsWith(`/vias/${nome}.json`));
+      if (chave) r = await cache.match(chave);
+    }
+  } catch { /* sem acesso ao cache: tenta o arquivo do site */ }
+  if (!r) r = await fetch(`${PASTA_GARAGEM}vias/${nome}.json`).catch(() => null);
+  if (!r?.ok) return [];
+  try { return decRuas(nome, await r.json()); } catch { return []; }
+}
+async function desenharMapaRota(g) {
+  const W = 1900, H = Math.round(W * (g.y1 - g.y0) / (g.x1 - g.x0));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const px = ([a, b]) => [(a - g.x0) / (g.x1 - g.x0) * W, (b - g.y0) / (g.y1 - g.y0) * H];
+  const ruas = (await Promise.all(blocosDaArea(g).slice(0, 40).map(blocoDeRuas))).flat();
+  if (!ruas.length) return null;
+  x.fillStyle = '#071a45'; x.fillRect(0, 0, W, H);
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  const estilo = cl => cl <= 1 ? ['#8fb4ee', 9] : cl <= 3 ? ['#5f86c9', 6] : cl === 4 ? ['#4068ad', 4] : ['#24427f', 2];
+  [8, 7, 6, 5, 4, 3, 2, 1, 0].forEach(cl => {
+    const [cor, larg] = estilo(cl);
+    x.strokeStyle = cor; x.lineWidth = larg; x.beginPath();
+    ruas.filter(r => r.classe === cl).forEach(r => r.pts.forEach((p, i) => { const q = px(p); if (i) x.lineTo(...q); else x.moveTo(...q); }));
+    x.stroke();
+  });
+  /* nomes das vias principais, sem sobrepor */
+  const caixas = [], ditos = {};
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 26px ${FONTE_CARTAO}`; x.lineWidth = 7; x.strokeStyle = '#071a45'; x.fillStyle = '#e6efff';
+  ruas.filter(r => r.classe <= 3 && r.nome).sort((a, b) => a.classe - b.classe || b.pts.length - a.pts.length).forEach(r => {
+    const [a, b] = px(r.pts[Math.floor(r.pts.length / 2)]), l = x.measureText(r.nome).width / 2 + 14;
+    if (a - l < 0 || a + l > W || b < 30 || b > H - 30) return;
+    if ((ditos[r.nome] || []).some(q => Math.hypot(q[0] - a, q[1] - b) < 900) || caixas.some(q => Math.abs(q[0] - a) < q[2] + l && Math.abs(q[1] - b) < 46)) return;
+    caixas.push([a, b, l]); (ditos[r.nome] ??= []).push([a, b]);
+    x.strokeText(r.nome, a, b); x.fillText(r.nome, a, b);
+  });
+  return new Promise(ok => c.toBlob(ok, 'image/webp', 0.85));
+}
+async function mapaDaRota(tr) {
+  const precisa = areaDaTrilha(tr);
+  const salvo = await pedido(store('mapas').get('rota'));
+  if (salvo && areaContem(salvo.area, precisa)) return salvo;
+  /* folga de 15% para as próximas viagens caberem na mesma imagem */
+  const fx = (precisa.x1 - precisa.x0) * 0.15, fy = (precisa.y1 - precisa.y0) * 0.15;
+  const area = { x0: precisa.x0 - fx, x1: precisa.x1 + fx, y0: precisa.y0 - fy, y1: precisa.y1 + fy };
+  if (salvo) { area.x0 = Math.min(area.x0, salvo.area.x0); area.x1 = Math.max(area.x1, salvo.area.x1); area.y0 = Math.min(area.y0, salvo.area.y0); area.y1 = Math.max(area.y1, salvo.area.y1); }
+  const blob = await desenharMapaRota(area);
+  if (!blob) return null;
+  const novo = { id: 'rota', area, blob, criadoEm: new Date().toISOString() };
+  if (!exemploGaragem) await salvar('mapas', novo);
+  return novo;
+}
+
+async function abrirReplay(v) {
+  const run = (corridasGaragem() || []).find(r => r.id === v.id);
+  const tr = decTrilha(run?.trk);
+  const titulo = `${v.sentido === 'ida' ? 'Ida' : 'Volta'} · ${fmtDataBR(v.data)}`;
+  if (tr.length < 2) {
+    return abrirSheet(titulo, h('div', { class: 'sec-card' }, h('p', { text: run ? 'Esta viagem foi salva na Garagem sem o percurso. Para ter replay, deixe "Guardar o percurso" marcado ao salvar.' : 'Esta viagem não está mais na Garagem deste navegador. Os horários continuam guardados aqui.' })), 'carro');
+  }
+  const tela = h('canvas', { class: 'rp-tela', role: 'img', 'aria-label': `Percurso da ${v.sentido}, das ${v.inicio} às ${v.fim}` });
+  const eHora = h('b'), eVel = h('b'), eKm = h('b');
+  const total = tr[tr.length - 1][2];
+  const barra = h('input', { class: 'rp-seek', type: 'range', min: '0', max: String(total), step: '1', value: '0', 'aria-label': 'Posição na viagem' });
+  const btn = h('button', { class: 'btn prim', type: 'button', text: 'Tocar' });
+  const seguir = h('input', { type: 'checkbox' });
+  const fonte = h('div', { class: 'muted', style: 'margin-top:8px', text: 'Preparando o mapa…' });
+  let t = 0, vel = 30, tocando = false, antes = 0, fundo = null, area = areaDaTrilha(tr);
+  const acum = [0]; for (let i = 1; i < tr.length; i++) acum.push(acum[i - 1] + distM(tr[i - 1], tr[i]));
+  const merc = tr.map(p => mercator(p[0], p[1]));
+  const visao = areaDaTrilha(tr);
+  const iniMs = new Date(run.startAt).getTime();
+  const desenhar = () => {
+    if (!tela.isConnected) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.round(tela.clientWidth * dpr), H = Math.round(tela.clientHeight * dpr);
+    if (!W || !H) return;
+    if (tela.width !== W || tela.height !== H) { tela.width = W; tela.height = H; }
+    const x = tela.getContext('2d'), e = estadoTrilha(tr, t), [cx, cy] = mercator(e.lat, e.lon);
+    let g = visao;
+    if (seguir.checked) { const w = (visao.x1 - visao.x0) / 3.5, a = (visao.y1 - visao.y0) / 3.5; g = { x0: cx - w / 2, x1: cx + w / 2, y0: cy - a / 2, y1: cy + a / 2 }; }
+    const px = (a, b) => [(a - g.x0) / (g.x1 - g.x0) * W, (b - g.y0) / (g.y1 - g.y0) * H];
+    x.fillStyle = '#061339'; x.fillRect(0, 0, W, H);
+    if (fundo) { const [a, b] = px(area.x0, area.y0), [c, d] = px(area.x1, area.y1); x.imageSmoothingQuality = 'high'; x.drawImage(fundo, a, b, c - a, d - b); }
+    x.lineJoin = 'round'; x.lineCap = 'round';
+    const linha = (ate, cor, larg, fim) => { x.strokeStyle = cor; x.lineWidth = larg * dpr; x.beginPath(); for (let i = 0; i <= ate; i++) { const q = px(...merc[i]); if (i) x.lineTo(...q); else x.moveTo(...q); } if (fim) x.lineTo(...px(cx, cy)); x.stroke(); };
+    linha(tr.length - 1, 'rgba(255,255,255,.55)', 6);
+    linha(e.i, '#fbbf24', 5, true);
+    const ponto = ([a, b], cor, r) => { x.beginPath(); x.arc(a, b, r * dpr, 0, 7); x.fillStyle = cor; x.fill(); x.lineWidth = 2.5 * dpr; x.strokeStyle = '#fff'; x.stroke(); };
+    ponto(px(...merc[0]), '#16a34a', 6); ponto(px(...merc[merc.length - 1]), '#dc2626', 6); ponto(px(cx, cy), '#2563eb', 9);
+    eHora.textContent = isoLocal(new Date(iniMs + t * 1000).toISOString()).hm;
+    eVel.textContent = String(Math.round(e.kmh));
+    eKm.textContent = ((acum[e.i] + distM(tr[e.i], [e.lat, e.lon])) / 1000).toFixed(1).replace('.', ',');
+    barra.value = String(Math.round(t));
+  };
+  const quadro = agora => {
+    if (!tocando || !tela.isConnected) return;
+    if (antes) t = Math.min(total, t + Math.min(0.1, (agora - antes) / 1000) * vel);
+    antes = agora; desenhar();
+    if (t >= total) { tocando = false; btn.textContent = 'Tocar de novo'; return; }
+    requestAnimationFrame(quadro);
+  };
+  btn.addEventListener('click', () => {
+    if (!tocando && t >= total) t = 0;
+    tocando = !tocando; antes = 0; btn.textContent = tocando ? 'Pausar' : 'Tocar';
+    if (tocando) requestAnimationFrame(quadro);
+  });
+  barra.addEventListener('input', () => { t = Number(barra.value); desenhar(); });
+  seguir.addEventListener('change', desenhar);
+  const vels = [[10, '10x'], [30, '30x'], [60, '60x'], [120, '120x']].map(([n, r]) => h('button', { type: 'button', text: r, 'aria-pressed': String(n === vel), onclick: ev => { vel = n; vels.forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); } }));
+  const info = (el, r) => h('div', {}, el, h('span', { text: r }));
+  abrirSheet(titulo, h('div', {}, tela, h('div', { class: 'rp-info' }, info(eHora, 'hora'), info(eVel, 'km/h'), info(eKm, 'km')), barra, btn,
+    h('div', { class: 'rp-vel', role: 'group', 'aria-label': 'Velocidade do replay' }, vels),
+    h('label', { class: 'switch-linha' }, h('strong', { text: 'Aproximar e seguir o carro' }), seguir), fonte), 'carro');
+  desenhar();
+  const m = await mapaDaRota(tr).catch(() => null);
+  if (m) { area = m.area; fundo = await createImageBitmap(m.blob).catch(() => null); }
+  fonte.textContent = fundo ? 'Mapa guardado no aparelho. Ruas: © colaboradores do OpenStreetMap (ODbL), via Overture Maps.' : 'Sem mapa de fundo: as ruas da Garagem não estão disponíveis aqui. O traçado funciona normalmente.';
+  desenhar();
+}
+
+/* Exemplo fictício: percurso inventado, só para conhecer a tela */
+function ligarExemplo() {
+  const enc = pts => { let out = ''; const ant = [0, 0, 0, 0, 0]; pts.forEach(p => { [Math.round(p[0] * 1e5), Math.round(p[1] * 1e5), p[2], 0, 0].forEach((n, i) => { let d = n - ant[i]; ant[i] = n; d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { out += String.fromCharCode((32 | (d & 31)) + 63); d >>= 5; } out += String.fromCharCode(d + 63); }); }); return out; };
+  const base = [[-23.9660, -46.3890], [-23.9632, -46.3790], [-23.9590, -46.3702], [-23.9562, -46.3560], [-23.9520, -46.3440], [-23.9440, -46.3330], [-23.9360, -46.3240], [-23.9420, -46.3110], [-23.9530, -46.3040]];
+  const trilha = (pts, seg) => enc(pts.map((p, i) => [...p, Math.round(seg * i / (pts.length - 1))]));
+  const runs = [];
+  for (let i = 1; i <= 5; i++) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const mk = (hh, mm, min, de, para, pts) => { const a = new Date(d); a.setHours(hh, mm, 0, 0); runs.push({ id: `ex${i}-${hh}`, from: de, to: para, startAt: a.toISOString(), endAt: new Date(a.getTime() + min * 60000).toISOString(), durationMs: min * 60000, gpsKm: 11.4, trk: trilha(pts, min * 60) }); };
+    mk(7, 10 + i, 34 + i, 'Casa', 'Terminal', base);
+    mk(17, 38 + i, 41 + i, 'Terminal', 'Casa', [...base].reverse());
+    if (i === 2) mk(20, 5, 12, 'Casa', 'Mercado', base.slice(0, 3));
+    if (i === 3) mk(12, 10, 33, 'Casa', 'Serviço', base);
+  }
+  exemploGaragem = { runs, regra: { ativo: true, casa: ['casa'], terminal: ['terminal'], decisoes: {} } };
+  renderViagens();
 }
 
 /* ---------- Navegação ---------- */
@@ -5388,6 +5833,7 @@ const TELAS = {
   painel: renderPainel,
   registros: renderRegistros,
   calendario: renderCalendario,
+  viagens: renderViagens,
   lancamentos: renderLancamentos,
   justificativas: renderJustificativas
 };
@@ -5469,7 +5915,9 @@ document.getElementById('camera').addEventListener('change', async e => {
   });
   window.addEventListener('resize', () => { if (camStream) posicionarMoldura(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) fecharCamera(); });
+  document.addEventListener('visibilitychange', async () => { if (!document.hidden && await sincronizarViagens().catch(() => 0) && document.body.dataset.tela === 'viagens') renderViagens(); });
   await migrarLivro().catch(() => {});
+  await sincronizarViagens().catch(() => {});
   await garantirCopiaDiaria().catch(() => {});
   copiaExternaDiaria().catch(() => {});
   await renderInicio();
