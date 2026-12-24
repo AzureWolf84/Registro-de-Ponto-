@@ -582,6 +582,8 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 .via-play{flex:none;width:48px;height:48px;border-radius:50%;border:2px solid rgba(120,200,255,.9);background:var(--grad-sec);color:#fff;display:grid;place-items:center;cursor:pointer}
 .via-play .ico{width:22px;height:22px}
 .via-dia{font-weight:800;margin-top:14px}
+.via-item.via-bat{padding:9px 4px;cursor:pointer}
+.via-item.via-bat > .ico{width:20px;height:20px;margin:0 4px;color:#4ade80}
 .rp-tela{width:100%;aspect-ratio:.95;display:block;border-radius:16px;border:2px solid rgba(96,180,255,.95);background:#061339;touch-action:pan-y}
 .rp-info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0;text-align:center}
 .rp-info b{display:block;font-size:20px;color:#fbbf24}
@@ -3361,7 +3363,7 @@ async function renderRegistros() {
   const lancPorDia = {};
   lancs.forEach(l => { (lancPorDia[l.data] ??= []).push(l); });
   const viaPorDia = {};
-  registrosDoMes(await listarViagens(), mesRegistros).forEach(v => { (viaPorDia[v.data] ??= []).push(v); });
+  registrosDoMes(await listarViagens(), mesRegistros).sort(ordemViagens).forEach(v => { (viaPorDia[v.data] ??= []).push(v); });
   const datas = [...new Set([...Object.keys(grupos), ...Object.keys(lancPorDia)])].sort().reverse();
   if (diasAbertosMes !== mesRegistros) { diasAbertos = new Set([datas[0]]); diasAbertosMes = mesRegistros; }
   for (const d of datas) {
@@ -3389,10 +3391,8 @@ async function renderRegistros() {
       if (abre) diasAbertos.add(d); else diasAbertos.delete(d);
     });
     for (const l of (lancPorDia[d] || [])) corpo.append(cartaoLancamento(l, justs));
-    const vd = viaPorDia[d] || [];
-    vd.filter(v => v.sentido === 'ida').forEach(v => corpo.append(cartaoViagem(v, bd)));
-    for (const b of [...bd].sort((a, c) => idxSeq(a.tipo) - idxSeq(c.tipo))) corpo.append(await itemBatida(b, justs));
-    vd.filter(v => v.sentido === 'volta').forEach(v => corpo.append(cartaoViagem(v, bd)));
+    for (const x of linhaDoTempo(viaPorDia[d] || [], [...bd].sort((a, c) => idxSeq(a.tipo) - idxSeq(c.tipo))))
+      corpo.append(x.v ? cartaoViagem(x.v, bd) : await itemBatida(x.b, justs));
     corpo.append(h('button', { class: 'btn sec ico-btn', type: 'button', onclick: () => abrirCartao(d) }, icone('documento'), h('span', { text: 'Gerar cartão do dia' })));
     lista.append(card);
   }
@@ -5639,6 +5639,15 @@ const corridasGaragem = () => {
   } catch { return null; }
 };
 const regraViagens = async () => exemploGaragem ? exemploGaragem.regra : ((await obterConfig())?.viagens || { ativo: false, casa: [], terminal: [], decisoes: {} });
+/* Dias do mais recente para o mais antigo; dentro do dia, na ordem dos horários. */
+const ordemViagens = (a, b) => b.data.localeCompare(a.data) || new Date(a.inicioISO) - new Date(b.inicioISO);
+/* Linha do tempo do dia: viagens e batidas intercaladas pelo horário.
+   Em empate, a ida vem antes da batida e a volta depois. */
+const linhaDoTempo = (viagens, batidas) => [
+  ...viagens.filter(v => v.sentido === 'ida').map(v => ({ hora: v.inicio, v })),
+  ...batidas.map(b => ({ hora: hm(b.hora), b })),
+  ...viagens.filter(v => v.sentido !== 'ida').map(v => ({ hora: v.inicio, v }))
+].sort((a, c) => a.hora.localeCompare(c.hora));
 const avaliarCorridas = (runs, regra) => { const refs = referenciasLugares(runs, regra); return runs.map(run => ({ run, ...classificarViagem(run, regra, refs) })); };
 const listarViagens = async () => exemploGaragem
   ? avaliarCorridas(exemploGaragem.runs, exemploGaragem.regra).filter(x => x.status === 'certa').map(x => resumoViagem(x.run, x.sentido))
@@ -5673,6 +5682,11 @@ const decidirViagem = async (id, decisao) => {
   }
   await renderViagens();
 };
+/* Batida resumida dentro da lista de viagens: toque abre a edição. */
+function linhaBatida(b) {
+  return h('div', { class: 'via-item via-bat', onclick: () => abrirEdicao(b.id) }, icone('relogio'),
+    h('div', { class: 'via-txt' }, h('strong', { text: `${hm(b.hora)} ${nomeTipo(b.tipo)}` })));
+}
 function cartaoViagem(v, bd, comTirar = false) {
   const nota = notaViagem(v, bd);
   return h('div', { class: 'via-item' }, icone('carro'),
@@ -5690,7 +5704,7 @@ async function blocoViagensDoDia(d, bd) {
 
 /* Lista de tudo que foi cronometrado na Garagem, para escolher à mão. */
 async function abrirEscolherViagens(limite = 40, rolagem = 0) {
-  const runs = [...(corridasGaragem() || [])].sort((a, b) => (a.startAt < b.startAt ? 1 : -1));
+  const runs = [...(corridasGaragem() || [])].sort((a, b) => ordemViagens({ data: isoLocal(a.startAt).data, inicioISO: a.startAt }, { data: isoLocal(b.startAt).data, inicioISO: b.startAt }));
   const regra = await regraViagens();
   const aval = avaliarCorridas(runs, regra);
   const voltar = y => abrirEscolherViagens(limite, y);
@@ -5729,7 +5743,7 @@ async function renderViagens() {
   const lista = document.getElementById('lista-viagens');
   const regra = await regraViagens();
   const runs = corridasGaragem();
-  const viagens = registrosDoMes(await listarViagens(), mesViagens).sort((a, b) => (a.inicioISO < b.inicioISO ? 1 : -1));
+  const viagens = registrosDoMes(await listarViagens(), mesViagens).sort(ordemViagens);
   if (!regra.ativo) {
     lista.replaceChildren(h('div', { class: 'card' }, h('h3', { class: 'sec-h' }, icone('carro'), 'Viagens da Garagem'),
       runs ? h('p', { text: `Encontrei ${runs.length} viagem(ns) cronometrada(s) na Garagem. Escolha você mesmo as do trajeto, ou diga qual é a casa e qual é o terminal para o aplicativo separar sozinho.` })
@@ -5747,8 +5761,11 @@ async function renderViagens() {
   const escolher = (x, op) => h('div', { class: 'at-duas', style: 'margin-top:8px' }, op.map(([d, t]) => h('button', { class: 'btn sec', type: 'button', text: t, onclick: () => decidirViagem(x.run.id, d) })));
   const media = s => { const l = viagens.filter(v => v.sentido === s); return l.length ? `${Math.round(l.reduce((t, v) => t + v.durMin, 0) / l.length)} min` : '—'; };
   const itens = [];
-  let dia = '';
-  viagens.forEach(v => { if (v.data !== dia) { dia = v.data; itens.push(h('div', { class: 'via-dia', text: formatarData(dia) })); } itens.push(cartaoViagem(v, bats[v.data] || [], true)); });
+  [...new Set(viagens.map(v => v.data))].forEach(d => {
+    const bd = bats[d] || [];
+    itens.push(h('div', { class: 'via-dia', text: formatarData(d) }));
+    linhaDoTempo(viagens.filter(v => v.data === d), bd).forEach(x => itens.push(x.v ? cartaoViagem(x.v, bd, true) : linhaBatida(x.b)));
+  });
   lista.replaceChildren(...[
     exemploGaragem ? h('div', { class: 'card' }, h('strong', { text: 'Dados de exemplo' }), h('div', { class: 'muted', text: 'Viagens fictícias, nada é gravado.' }), h('button', { class: 'btn sec', type: 'button', text: 'Sair do exemplo', onclick: () => { exemploGaragem = null; renderViagens(); } })) : null,
     !runs ? h('div', { class: 'card' }, h('div', { class: 'muted', text: 'A Garagem não foi encontrada neste navegador. As viagens já copiadas aparecem, mas o replay não abre.' })) : null,
