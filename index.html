@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Ponto">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
 <style>
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* =====================================================================
@@ -501,9 +501,9 @@ th{color:var(--muted);font-weight:600}
 .splash.saindo{opacity:0;pointer-events:none}
 .splash.oculto{display:none}
 .splash-centro{text-align:center;padding:24px}
-.splash-cartao{position:relative;width:128px;height:128px;margin:0 auto 22px;display:flex;align-items:center;justify-content:center}
-.splash-logo{position:relative;z-index:1;width:96px;height:96px;border-radius:22px;background:#fff;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-.splash-anel{position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;border:2px solid rgba(255,255,255,.55);border-radius:50%;opacity:0;animation:pulso 2.4s ease-out infinite}
+.splash-cartao{position:relative;width:168px;height:168px;margin:0 auto 22px;display:flex;align-items:center;justify-content:center}
+.splash-logo{position:relative;z-index:1;width:152px;height:152px;filter:drop-shadow(0 8px 20px rgba(0,0,0,.45))}
+.splash-anel{position:absolute;left:50%;top:50%;width:144px;height:144px;margin:-72px 0 0 -72px;border:2px solid rgba(255,255,255,.55);border-radius:50%;opacity:0;animation:pulso 2.4s ease-out infinite}
 .splash-anel.a2{animation-delay:.8s}
 .splash-anel.a3{animation-delay:1.6s}
 @keyframes pulso{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.2);opacity:0}}
@@ -596,13 +596,13 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
   <div class="splash-centro">
     <div class="splash-cartao">
       <div class="splash-anel"></div><div class="splash-anel a2"></div><div class="splash-anel a3"></div>
-      <img class="splash-logo" src="icon-192.png" alt="">
+      <img class="splash-logo" src="icone-192.png" alt="">
     </div>
     <h1 class="splash-nome">Registro de Ponto</h1>
     <div class="splash-versao" id="splashVersao"></div>
   </div>
 </div>
-<header><img class="logo" src="icon-192.png" alt=""><div class="marca"><h1>Registro de Ponto</h1><span class="versao" id="versaoCab"></span></div><button id="btnMenu" class="menu-btn" type="button" aria-label="Abrir menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></header>
+<header><img class="logo" src="icone-192.png" alt=""><div class="marca"><h1>Registro de Ponto</h1><span class="versao" id="versaoCab"></span></div><button id="btnMenu" class="menu-btn" type="button" aria-label="Abrir menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></header>
 
 <main>
   <section id="t-inicio">
@@ -4932,7 +4932,7 @@ async function notificar(titulo, corpo, persistente = false) {
   if ('Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
     try {
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification(titulo, { body: corpo, icon: 'icon-192.png', tag: titulo, silent: false, renotify: true, vibrate: [300, 150, 300], requireInteraction: persistente });
+      await reg.showNotification(titulo, { body: corpo, icon: 'icone-192.png', tag: titulo, silent: false, renotify: true, vibrate: [300, 150, 300], requireInteraction: persistente });
       return;
     } catch { /* sem notificação do sistema: aviso dentro do app */ }
   }
@@ -5964,6 +5964,36 @@ document.getElementById('camera').addEventListener('change', async e => {
   }
 });
 
+/* Gerado no próprio aparelho, sem arquivo. Se o navegador bloquear o som sem toque,
+   ele sai no primeiro toque na tela. */
+let audioAbertura = null;
+function somAbertura() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audioAbertura ||= new Ctx();
+  const ctx = audioAbertura;
+  let tocou = false;
+  const tentar = () => ctx.resume().then(() => {
+    if (tocou || ctx.state !== 'running') return;
+    tocou = true;
+    document.removeEventListener('pointerup', tentar, true);
+    [[0, 2200], [0.22, 1600]].forEach(([atraso, freq]) => {
+      const t = ctx.currentTime + 0.05 + atraso;
+      const osc = ctx.createOscillator(), ganho = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq / 2, t + 0.05);
+      ganho.gain.setValueAtTime(0.6, t);
+      ganho.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      osc.connect(ganho).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    });
+  }).catch(() => {});
+  document.addEventListener('pointerup', tentar, true);
+  tentar();
+}
+
 (async () => {
   try {
     await abrirDB();
@@ -6029,6 +6059,13 @@ document.getElementById('camera').addEventListener('change', async e => {
     history.replaceState(null, '', location.pathname);
   }
   document.getElementById('versaoCab').textContent = `Versão ${VERSAO_APP}`;
+  /* Tic-tac ao abrir e ao voltar depois de um minuto ou mais (não repete na ida rápida à câmera) */
+  somAbertura();
+  let saiuEm = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) saiuEm = Date.now();
+    else if (saiuEm && Date.now() - saiuEm >= 60000) somAbertura();
+  });
   const splash = document.getElementById('splash');
   document.getElementById('splashVersao').textContent = `Versão ${VERSAO_APP}`;
   const fecharSplash = () => {
