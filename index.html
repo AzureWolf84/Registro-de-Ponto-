@@ -551,6 +551,7 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 .ok-tag{background:rgba(40,190,120,.22);color:#c9f7df;border-color:rgba(70,220,150,.5)}
 
 /* ---------- Dia atípico ---------- */
+.cal-cell.feriado{border-color:#ff7ab8}.cal-fer{font-size:min(10px,2.6vw);font-weight:800;color:#ff9ccb;line-height:1;text-transform:uppercase}
 .dot.atipico{background:#c4b5fd;box-shadow:0 0 6px rgba(167,139,250,.8)}
 .at-aviso{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-family:inherit;color:#fff;cursor:pointer;border-color:#c4b5fd!important}
 .at-aviso .ico{flex:none;width:26px;height:26px;color:#c4b5fd}
@@ -1033,7 +1034,8 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
   const porDia = {};
   batidas.forEach(b => { if (dataNoCiclo(b.data, ym)) (porDia[b.data] ??= []).push(b); });
   const lancMes = lancs.filter(l => dataNoCiclo(l.data, ym));
-  const datas = [...new Set([...Object.keys(porDia), ...lancMes.map(l => l.data)])]
+  const autos = (cfg.excecoes || []).filter(e => e.auto && e.nome && dataNoCiclo(e.data, ym)).map(e => e.data);
+  const datas = [...new Set([...Object.keys(porDia), ...lancMes.map(l => l.data), ...autos])]
     .filter(d => d <= hojeStr).sort();
   return datas.map(d => {
     const bd = porDia[d] || [];
@@ -1045,7 +1047,9 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
       ...bd.filter(b => b.origem === 'faltante').map(b => `Não batida: ${b.motivoFaltante}${b.temFoto ? '' : ' (sem imagem)'}`),
       ...bd.filter(b => b.motivoSaida).map(b => `Motivo: ${b.motivoSaida}`),
       ...bd.filter(b => b.motivoEntrada).map(b => `Motivo entrada: ${b.motivoEntrada}`),
-      ...lancMes.filter(l => l.data === d).map(l => (l.atipico ? `Dia atípico: ${l.atipico.motivo}` : justs[l.justificativaId]))
+      ...lancMes.filter(l => l.data === d).map(l => (l.atipico ? `Dia atípico: ${l.atipico.motivo}` : l.nomeFeriado ? `Feriado: ${l.nomeFeriado}` : justs[l.justificativaId])),
+      !lancMes.some(l => l.data === d && l.nomeFeriado) && (cfg.excecoes || []).some(e => e.auto && e.nome && e.data === d)
+        ? `Feriado: ${(cfg.excecoes || []).find(e => e.auto && e.data === d).nome}` : null
     ].filter(Boolean);
     return {
       data: d,
@@ -2002,7 +2006,8 @@ const PADROES = [
   { id: 'just-dobra',      nome: 'Dobra de jornada' },
   { id: 'just-banco',      nome: 'Banco de horas' },
   { id: 'just-atestado',   nome: 'Atestado médico' },
-  { id: 'just-declaracao', nome: 'Declaração de horas' }
+  { id: 'just-declaracao', nome: 'Declaração de horas' },
+  { id: 'just-feriado',    nome: 'Feriado' }
 ];
 const CONFIG_PADRAO = {
   id: 'principal',
@@ -2287,7 +2292,14 @@ const obterConfig = async () => {
   if (!c) return c;
   const ano = new Date().getFullYear();
   const base = c.feriados?.ativo ? comFeriados(c, ano - 6, ano + 1) : c;
-  return { ...base, atipicos: mapaAtipicos(await listarStore('lancamentos')) };
+  const lancs = await listarStore('lancamentos');
+  const manuais = new Set((base.excecoes || []).filter(e => !e.auto).map(e => e.data));
+  const lancados = lancs.filter(l => l.nomeFeriado && !manuais.has(l.data))
+    .map(l => ({ data: l.data, jornada: null, auto: true, nome: l.nomeFeriado }));
+  const excecoes = lancados.length
+    ? [...lancados, ...(base.excecoes || []).filter(e => !lancados.some(x => x.data === e.data))]
+    : base.excecoes;
+  return { ...base, ...(excecoes ? { excecoes } : {}), atipicos: mapaAtipicos(lancs) };
 };
 
 async function semear() {
@@ -2297,7 +2309,18 @@ async function semear() {
     await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
   }
   if (!(await obterConfig())) await salvar('config', CONFIG_PADRAO);
+  await garantirFeriado();
 }
+/* Quem já usava o app (ou restaurou um backup antigo) também recebe a justificativa Feriado */
+async function garantirFeriado() {
+  if (!(await pedido(store('justificativas').get('just-feriado')))) {
+    await salvar('justificativas', { id: 'just-feriado', nome: 'Feriado', padrao: true });
+  }
+}
+/* Nome que identifica o feriado de um dia: o digitado no lançamento vale mais que o automático */
+const tituloLanc = (l, justs) => (l.nomeFeriado ? `Feriado: ${l.nomeFeriado}` : justs[l.justificativaId]);
+const feriadoDoDia = (cfg, data, lancsDia = []) =>
+  lancsDia.find(l => l.nomeFeriado)?.nomeFeriado || (cfg.excecoes || []).find(e => e.auto && e.data === data)?.nome || null;
 
 /* Estado do banco de horas, calculado a partir das batidas e das compensações */
 async function estadoBanco(cfg) {
@@ -2348,7 +2371,7 @@ async function renderInicio() {
   document.getElementById('previsto').replaceChildren(...(jPrev ? [
     h('div', { class: 'faixa-col' }, icone('relogio'), h('div', {}, h('span', { text: 'Previsto hoje:' }), h('strong', { text: `${jPrev[0]} às ${jPrev[1]}` }))),
     h('div', { class: 'faixa-col' }, icone('ampulheta'), h('div', {}, h('span', { text: intPrev ? 'Intervalo de' : 'Intervalo:' }), h('strong', { text: intPrev ? `${intPrev} min` : 'sem' })))
-  ] : [h('div', { class: 'faixa-col unica' }, icone('relogio'), h('div', {}, h('strong', { text: 'Hoje não há jornada prevista' })))]));
+  ] : [h('div', { class: 'faixa-col unica' }, icone('relogio'), h('div', {}, h('strong', { text: feriadoDoDia(cfg, hoje()) ? `Hoje é feriado: ${feriadoDoDia(cfg, hoje())}` : 'Hoje não há jornada prevista' })))]));
 
   const atAbertos = (await listarStore('lancamentos')).filter(l => l.atipico && (l.data === hoje() || l.atipico.situacao === 'aberta')).sort((a, b) => (a.data < b.data ? 1 : -1));
   document.getElementById('atipicoHoje').replaceChildren(...atAbertos.map(l => h('button', { class: 'card at-aviso', type: 'button', onclick: () => abrirAtipico(l.id) },
@@ -3510,7 +3533,7 @@ async function abrirEdicao(id) {
     ...lancsDoDia.map(l => h('div', { class: 'decl-card', onclick: () => { fecharSheet(); abrirLancamento(l.id); } },
       icone('documento'),
       h('div', { class: 'info' },
-        h('strong', { text: justNomes[l.justificativaId] || 'Lançamento' }),
+        h('strong', { text: tituloLanc(l, justNomes) || 'Lançamento' }),
         l.descricao ? h('div', { class: 'linha2', text: l.descricao }) : null,
         h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` })),
       icone('dir'))),
@@ -3545,15 +3568,16 @@ async function renderLancamentos() {
     h('div', { class: 'lanc-data' }, h('strong', { text: l.data.slice(8) }), h('span', { text: MES3[Number(l.data.slice(5, 7)) - 1] })),
     h('div', { class: 'lanc-corpo' },
       h('div', { class: 'lanc-tit', text: formatarData(l.data) }),
-      h('div', { class: 'lanc-just' + (l.justificativaId === 'just-banco' ? ' banco' : ''), text: justs[l.justificativaId] || 'Justificativa' }),
+      h('div', { class: 'lanc-just' + (l.justificativaId === 'just-banco' ? ' banco' : ''), text: tituloLanc(l, justs) || 'Justificativa' }),
       l.minutosCompensados ? h('div', { class: 'lanc-desc', text: `Compensado: ${hhmm(l.minutosCompensados)}` }) : null,
       l.atipico ? h('div', { class: 'lanc-desc', text: `${l.atipico.motivo} · ${resumoExpediente(l.atipico)}` }) : null,
       l.descricao && !l.atipico ? h('div', { class: 'lanc-desc', text: l.descricao }) : null,
-      h('div', { class: 'lanc-anexo' }, icone('clipe'), `${l.anexos.length} anexo(s)`)),
+      l.nomeFeriado ? null : h('div', { class: 'lanc-anexo' }, icone('clipe'), `${l.anexos.length} anexo(s)`)),
     h('span', { class: 'lanc-seta' }, icone('dir')))));
 }
 
 async function abrirNovoLancamento() {
+  await garantirFeriado();
   const justs = (await listarStore('justificativas')).filter(j => j.id !== 'just-atipico').sort(byNome);
   const cfg = await obterConfig();
   const inputData = h('input', { type: 'date', value: hoje() });
@@ -3562,9 +3586,22 @@ async function abrirNovoLancamento() {
   const blocoMin = h('div', { style: 'display:none' },
     campo('Minutos a compensar do banco', campoMin),
     h('div', { class: 'muted', text: 'O valor é descontado do saldo, do lote mais antigo ainda válido.' }));
-  selJust.addEventListener('change', () => {
+  const campoFeriado = h('input', { type: 'text', maxlength: '60', placeholder: 'Ex.: Natal' });
+  const blocoFer = h('div', { style: 'display:none' }, campo('Nome do feriado', campoFeriado),
+    h('div', { class: 'muted', text: 'O dia fica sem jornada: não conta como pendência nem débito. Se trabalhar, tudo vira hora extra.' }));
+  let blocoAnexos = null, sugerido = '';
+  const ajustarCampos = () => {
+    const fer = selJust.value === 'just-feriado';
     blocoMin.style.display = selJust.value === 'just-banco' ? 'block' : 'none';
-  });
+    blocoFer.style.display = fer ? 'block' : 'none';
+    if (blocoAnexos) blocoAnexos.style.display = fer ? 'none' : 'block';
+    if (fer && inputData.value && campoFeriado.value === sugerido) {
+      sugerido = feriadosNacionais(Number(inputData.value.slice(0, 4)), true).find(x => x.data === inputData.value)?.nome || '';
+      campoFeriado.value = sugerido;
+    }
+  };
+  selJust.addEventListener('change', ajustarCampos);
+  inputData.addEventListener('change', ajustarCampos);
   const desc = h('textarea', { rows: '3', placeholder: 'Ex.: consulta médica, 1 dia' });
   const lblAnexos = h('div', { class: 'muted', text: 'Nenhum anexo' });
   const anexos = [];
@@ -3582,9 +3619,9 @@ async function abrirNovoLancamento() {
     campo('Data', inputData),
     campo('Justificativa', selJust),
     blocoMin,
+    blocoFer,
     campo('Descrição', desc),
-    campo('Anexos (imagem ou PDF)', inputAnexo),
-    lblAnexos,
+    blocoAnexos = h('div', {}, campo('Anexos (imagem ou PDF)', inputAnexo), lblAnexos),
     h('div', { class: 'acoes' },
       h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: async () => {
         erroSheet('');
@@ -3600,17 +3637,24 @@ async function abrirNovoLancamento() {
           const est = await estadoBanco(cfg);
           if (minComp > est.saldo) return erroSheet(`Saldo insuficiente. Disponível: ${hhmm(est.saldo)}.`);
         }
-        if (!anexos.length && !desc.value.trim()) return erroSheet('Inclua uma descrição ou um anexo.');
+        const feriado = selJust.value === 'just-feriado';
+        const nomeFeriado = campoFeriado.value.trim();
+        if (feriado && !nomeFeriado) return erroSheet('Digite o nome do feriado.');
+        if (feriado && (await listarStore('lancamentos')).some(x => x.data === inputData.value && x.nomeFeriado)) return erroSheet('Esse dia já está lançado como feriado.');
+        if (!feriado && !anexos.length && !desc.value.trim()) return erroSheet('Inclua uma descrição ou um anexo.');
         const l = {
           id: gerarId('lanc'), data: inputData.value, justificativaId: selJust.value,
-          descricao: desc.value.trim(), anexos, minutosCompensados: minComp,
+          descricao: desc.value.trim(), anexos: feriado ? [] : anexos, minutosCompensados: minComp,
+          ...(feriado ? { nomeFeriado } : {}),
           criadoEm: new Date().toISOString()
         };
         await salvar('lancamentos', l);
-        const jn = justs.find(j => j.id === l.justificativaId)?.nome || '';
+        const jn = feriado ? `Feriado: ${nomeFeriado}` : justs.find(j => j.id === l.justificativaId)?.nome || '';
         await auditar('criou', 'lancamento', l.id, `${jn} · ${formatarData(l.data)}${minComp ? ' · ' + hhmm(minComp) : ''}`);
         fecharSheet();
         await renderLancamentos();
+        await renderInicio();
+        await renderCalendario();
       } }, icone('disquete'), h('span', { text: 'Salvar lançamento' }))
     )
   ), 'lancamento');
@@ -3953,7 +3997,7 @@ async function abrirLancamento(id) {
   const l = await pedido(store('lancamentos').get(id));
   if (!l) return;
   if (l.atipico) return abrirAtipico(id);
-  const jn = await nomeJust(l.justificativaId);
+  const jn = l.nomeFeriado ? `Feriado: ${l.nomeFeriado}` : await nomeJust(l.justificativaId);
   const excluir = async () => {
     const aberto = await checarMesAberto(l.data);
     if (!aberto.ok) return erroSheet(aberto.msg);
@@ -3962,6 +4006,8 @@ async function abrirLancamento(id) {
     await auditar('excluiu', 'lancamento', l.id, `${jn} · ${formatarData(l.data)}`);
     fecharSheet();
     await renderLancamentos();
+    await renderInicio();
+    await renderCalendario();
   };
   abrirSheet(`${jn} · ${formatarData(l.data)}`, h('div', { class: 'sec-card' },
     l.minutosCompensados ? h('p', { text: `Compensado do banco: ${hhmm(l.minutosCompensados)}` }) : null,
@@ -3972,7 +4018,7 @@ async function abrirLancamento(id) {
           h('div', { class: 'anexo-item' },
             h('span', { text: a.nome }),
             h('a', { href: urlSheet(a.blob), download: a.nome, text: 'abrir' }))))
-      : h('div', { class: 'muted', text: 'Sem anexos.' }),
+      : l.nomeFeriado ? h('div', { class: 'muted', text: 'Dia sem jornada prevista.' }) : h('div', { class: 'muted', text: 'Sem anexos.' }),
     h('div', { class: 'acoes' },
       h('button', { class: 'btn perigo ico-btn', type: 'button', onclick: excluir }, icone('lixeira'), h('span', { text: 'Excluir' })))
   ), 'lancamento');
@@ -5489,10 +5535,10 @@ function cartaoLancamento(l, justs) {
   return h('div', { class: 'item lancamento', onclick: () => abrirLancamento(l.id) },
     h('div', { class: 'thumb lanc' }, icone('lancamento'), h('span', { text: 'Lançamento' })),
     h('div', { class: 'info' },
-      h('div', { class: 'hora', text: justs[l.justificativaId] || 'Lançamento' }),
+      h('div', { class: 'hora', text: tituloLanc(l, justs) || 'Lançamento' }),
       l.atipico ? h('div', { class: 'linha2', text: `${l.atipico.motivo} · ${resumoExpediente(l.atipico)}` }) : null,
       l.descricao && !l.atipico ? h('div', { class: 'linha2', text: l.descricao }) : null,
-      h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` })));
+      l.nomeFeriado ? null : h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` })));
 }
 
 const MES_COMPLETO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -5500,6 +5546,7 @@ let mesCal = cicloDe(hoje());
 async function renderCalendario() {
   const batidas = await todasBatidas();
   const lancs = await listarStore('lancamentos');
+  const cfg = await obterConfig();
   const hojeStr = hoje();
   const porDia = {};
   batidas.forEach(b => { (porDia[b.data] ??= []).push(b); });
@@ -5507,9 +5554,11 @@ async function renderCalendario() {
   lancs.forEach(l => { (lancDia[l.data] ??= []).push(l); });
   const dias = diasDoMes(mesCal);
   const celula = (d, classe) => {
-    const marcas = d > hojeStr ? [] : marcasDoDia(porDia[d] || [], lancDia[d] || []);
-    return h('button', { class: 'cal-cell ' + classe + (d === hojeStr ? ' hoje' : ''), type: 'button', onclick: () => abrirDiaCalendario(d) },
+    const feriado = feriadoDoDia(cfg, d, lancDia[d]);
+    const marcas = d > hojeStr ? [] : marcasDoDia(porDia[d] || [], (lancDia[d] || []).filter(l => !l.nomeFeriado));
+    return h('button', { class: 'cal-cell ' + classe + (d === hojeStr ? ' hoje' : '') + (feriado ? ' feriado' : ''), type: 'button', ...(feriado ? { 'aria-label': `${Number(d.slice(8))}, feriado: ${feriado}` } : {}), onclick: () => abrirDiaCalendario(d) },
       h('div', { class: 'cal-dia', text: String(Number(d.slice(8))) }),
+      feriado ? h('div', { class: 'cal-fer', text: 'Feriado' }) : null,
       h('div', { class: 'dots' }, marcas.map(m => h('span', { class: 'dot ' + m }))));
   };
   /* Um bloco por mês do calendário, cada um com sua faixa e a semana alinhada, sem células vazias soltas */
@@ -5554,8 +5603,10 @@ async function abrirDiaCalendario(d) {
   const bd = (await batidasDoDia(d)).sort((a, b) => idxSeq(a.tipo) - idxSeq(b.tipo));
   const lc = (await listarStore('lancamentos')).filter(l => l.data === d);
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
+  const feriadoAuto = !lc.some(l => l.nomeFeriado) && feriadoDoDia(await obterConfig(), d);
   const motivoDe = b => b.motivoSaida || b.motivoEntrada || b.motivoFaltante || '';
   const corpo = h('div', {},
+    feriadoAuto ? h('div', { class: 'card' }, h('strong', { text: `Feriado: ${feriadoAuto}` }), h('div', { class: 'muted', text: 'Dia sem jornada prevista.' })) : null,
     lc.length ? h('div', { class: 'muted', text: 'Lançamentos' }) : null,
     lc.map(l => cartaoLancamento(l, justs)),
     h('div', { class: 'muted', text: 'Batidas' }),
