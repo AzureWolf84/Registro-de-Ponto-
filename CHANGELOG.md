@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.9.0 — 2026-12-24
+
+Ícone novo, com cantos transparentes e sem o nome do terminal, e tela de abertura ajustada. Tic-tac curto ao abrir o aplicativo.
+
 ## v2.8.0 — 2026-12-24
 
 Viagens: escolher à mão entre as viagens salvas na Garagem, com replay antes de incluir. Textos se ajustam quando o celular amplia a fonte. Backup direto ao Drive ou OneDrive pela tela de compartilhar (arquivo .txt), sem salvar no aparelho.
