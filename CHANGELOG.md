@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.7.0 — 2026-12-24
+
+Viagens casa e terminal lidas da Garagem da Família: ida e volta junto das batidas, tela Viagens e replay com mapa fixo guardado no aparelho, sem servidor externo. A atualização do app não apaga mais o cache dos outros aplicativos.
+
 ## v2.6.0 — 2026-12-24
 
 Dia atípico: registra expediente mudado pela empresa (dispensa antecipada, entrada postergada, dia inteiro), orientações recebidas, documentos, débito correto no banco de horas, relato em PDF e marca no calendário. O app busca a versão nova já na primeira abertura com internet.
