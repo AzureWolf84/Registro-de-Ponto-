@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.10.0 — 2026-12-24
+
+- Justificativa "Feriado": nome do feriado digitado (sem anexo), marca no calendário e no relatório, dia sem pendência.
+- Viagens e batidas intercaladas na ordem cronológica do dia.
+
 ## v2.9.0 — 2026-12-24
 
 Ícone novo, com cantos transparentes e sem o nome do terminal, e tela de abertura ajustada. Tic-tac curto ao abrir o aplicativo.
