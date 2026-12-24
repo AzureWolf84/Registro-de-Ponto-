@@ -219,11 +219,12 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .passo small{display:block;font-size:24px;font-weight:800;color:var(--muted);line-height:1}
 .passo.feito{background:linear-gradient(180deg,#0f8a35 0%,#0a5f25 100%);border-color:rgba(130,255,160,.85);box-shadow:0 0 14px rgba(62,226,107,.45)}
 .passo.feito small{color:#7dff9d;text-shadow:0 0 10px rgba(62,226,107,.6)}
-.faixa{display:flex;align-items:stretch;background:var(--grad-painel);border:var(--borda-neon);border-radius:22px;box-shadow:var(--brilho);margin-bottom:12px}
-.faixa-col{flex:1.35;display:flex;align-items:center;gap:10px;padding:12px 14px;min-width:0}
-.faixa-col + .faixa-col{flex:1}
-.faixa-col + .faixa-col{border-left:1.5px solid var(--line)}
-.faixa-col .ico{width:40px;height:40px;color:#2f9bff}
+.faixa{display:flex;flex-wrap:wrap;overflow:hidden;align-items:stretch;background:var(--grad-painel);border:var(--borda-neon);border-radius:22px;box-shadow:var(--brilho);margin-bottom:12px}
+/* se as duas colunas não couberem lado a lado (fonte ampliada), a segunda desce */
+.faixa-col{flex:1.35 1 auto;max-width:calc(100% + 1.5px);margin:-1.5px 0 0 -1.5px;border-left:1.5px solid var(--line);border-top:1.5px solid var(--line);display:flex;align-items:center;gap:10px;padding:12px 14px}
+.faixa-col + .faixa-col{flex-grow:1}
+.faixa-col > div{min-width:0;flex:1 1 auto}
+.faixa-col .ico{flex:none;width:40px;height:40px;color:#2f9bff}
 .faixa-col div span{display:block;font-size:15px;color:#e8f0ff}
 .faixa-col div strong{display:block;font-size:21px;font-weight:800;color:var(--amarelo);line-height:1.1;white-space:nowrap}
 .faixa-col.unica div strong{font-size:18px;color:#fff}
@@ -280,7 +281,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .ciclo-datas i{font-style:normal;color:#fbbf24;margin:0 .25em}
 .ciclo-sub{margin-top:6px;font-size:13px;font-weight:600;color:#cfe3ff}
 .ciclo-atual{position:absolute;top:-11px;right:14px;padding:2px 10px;border-radius:999px;background:#16a34a;color:#fff;font-size:10.5px;font-weight:800;letter-spacing:1.5px;border:1.5px solid #86efac;box-shadow:0 0 10px rgba(34,197,94,.7)}
-.mes-pilula{flex-direction:column;gap:0;justify-content:center}
+.mes-pilula:has(small){flex-direction:column;gap:0;justify-content:center}
 .mes-pilula small{font-size:10px;font-weight:800;letter-spacing:2.5px;color:#fbbf24;line-height:1.1}
 .mes-pilula .mp-linha{display:flex;align-items:center;gap:6px;min-width:0}
 .cal-faixa{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 2px;padding:7px 14px;border-radius:12px;font-weight:800;font-size:14px;letter-spacing:.5px;color:#fff;border:2px solid}
@@ -295,7 +296,7 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 .mes-seta{flex:none;width:min(50px,12.5vw);height:min(50px,12.5vw);border-radius:50%;border:2px solid rgba(120,200,255,.95);background:var(--grad-sec);color:#fff;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:var(--brilho)}
 .mes-seta .ico{width:28px;height:28px}
 .mes-seta:active{filter:brightness(1.2)}
-.mes-pilula{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;overflow:hidden;container-type:inline-size;height:50px;border-radius:999px;background:linear-gradient(180deg,rgba(10,40,130,.9),rgba(3,13,46,.9));border:2px solid rgba(120,200,255,.9);box-shadow:var(--brilho)}
+.mes-pilula{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:2px 10px;overflow:hidden;container-type:inline-size;min-height:50px;border-radius:999px;background:linear-gradient(180deg,rgba(10,40,130,.9),rgba(3,13,46,.9));border:2px solid rgba(120,200,255,.9);box-shadow:var(--brilho)}
 .mes-pilula .ico{flex:none;width:min(26px,8cqw);height:min(26px,8cqw);color:#cfe3ff}
 .mes-pilula strong{font-size:min(21px,7.4cqw);white-space:nowrap;min-width:0}
 .ico-btn{display:flex;align-items:center;justify-content:center;gap:10px}
@@ -5877,6 +5878,35 @@ function mostrarTela(tela) {
   TELAS[tela]();
 }
 /* Com um painel aberto, tocar na barra fecha o painel e mostra a aba escolhida. */
+/* A ampliação de fonte do celular aumenta o texto sem aumentar as caixas. Aqui o texto é medido
+   já desenhado e reduzido só onde estourou. Onde cabe, nada muda. */
+const AJUSTAR = 'header h1,#relogio,.hero .data,.faixa-col span,.faixa-col strong,.passo-nome,.mes-pilula strong,.legenda-in,nav button';
+const estourou = el => {
+  if (el.scrollWidth > el.clientWidth + 1) return true;
+  if (el.matches('nav button')) return el.querySelector('span').offsetWidth > el.clientWidth - 8;   /* folga entre os rótulos */
+  if (!el.matches('.passo-nome')) return false;
+  return el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 2.4;
+};
+function ajustarLetras() {
+  document.querySelectorAll(AJUSTAR).forEach(el => {
+    el.style.fontSize = '';
+    if (!el.clientWidth) return;
+    let px = parseFloat(getComputedStyle(el).fontSize);
+    for (let i = 0; i < 14 && estourou(el); i++) { px *= 0.94; el.style.fontSize = `${px}px`; }
+  });
+  /* rótulos irmãos ficam do mesmo tamanho */
+  ['nav button', '.passo-nome'].forEach(sel => {
+    const l = [...document.querySelectorAll(sel)].filter(el => el.clientWidth);
+    const menor = l.filter(el => el.style.fontSize).map(el => parseFloat(el.style.fontSize));
+    if (menor.length) l.forEach(el => { el.style.fontSize = `${Math.min(...menor)}px`; });
+  });
+}
+let ajustePendente = 0;
+const pedirAjuste = () => { cancelAnimationFrame(ajustePendente); ajustePendente = requestAnimationFrame(ajustarLetras); };
+new MutationObserver(pedirAjuste).observe(document.body, { childList: true, subtree: true, characterData: true });
+window.addEventListener('resize', pedirAjuste);
+new MutationObserver(pedirAjuste).observe(document.body, { attributes: true, attributeFilter: ['data-tela', 'hidden'], subtree: true });
+document.fonts?.ready.then(pedirAjuste);
 function fecharSheetSeAberto() { if (document.getElementById('sheet').classList.contains('aberto')) fecharSheet(); }
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => { fecharSheetSeAberto(); mostrarTela(b.dataset.tela); }));
 function abrirDrawer(aberto) { document.getElementById('drawer').classList.toggle('aberto', aberto); }
