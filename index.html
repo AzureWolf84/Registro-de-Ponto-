@@ -3724,7 +3724,7 @@ async function abrirFormAtipico(id = null, dataInicial = null) {
   const salvas = at0.orientacoes || [], novas = [];
   const listaOri = h('div', {});
   const desenharOri = () => listaOri.replaceChildren(
-    ...[...salvas, ...novas].map(o => itemOrientacao(o, novas.includes(o) ? () => { novas.splice(novas.indexOf(o), 1); desenharOri(); } : null)));
+    ...emOrdemDeHora([...salvas, ...novas]).map(o => itemOrientacao(o, novas.includes(o) ? () => { novas.splice(novas.indexOf(o), 1); desenharOri(); } : null)));
   const oQuem = h('input', { type: 'text', placeholder: 'Nome e função' });
   const oData = h('input', { type: 'date', value: hoje(), max: hoje() });
   const oHora = h('input', { type: 'time' });
@@ -3831,6 +3831,8 @@ async function gravarAtipico(l, anterior) {
 }
 const atualizarTelaAtual = async () => { await (TELAS[document.body.dataset.tela] || renderInicio)(); };
 const textoApontamento = ap => ap ? `${ap.inicio} às ${ap.fim}${ap.tipo ? ' · ' + ap.tipo : ''} · ${ap.status}` : 'não informado';
+/* Orientações na ordem em que foram recebidas. */
+const emOrdemDeHora = l => [...l].sort((a, b) => `${a.data} ${a.hora || ''}`.localeCompare(`${b.data} ${b.hora || ''}`));
 const itemOrientacao = (o, tirar) => h('div', { class: 'at-orient' + (o.seguida ? ' seguida' : '') },
   h('strong', { text: o.quem }),
   h('div', { class: 'muted', text: `${quandoOrientacao(o)} · ${o.canal}${o.seguida ? ' · orientação seguida' : ''}` }),
@@ -3880,7 +3882,7 @@ async function abrirAtipico(id) {
     h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('confere'), `Força do registro: ${checks.filter(c => c.ok).length} de ${checks.length}`),
       checks.map(c => h('div', { class: 'at-check ' + (c.ok ? 'ok' : 'falta') }, h('b', { text: c.ok ? '✓' : '○' }), h('span', { text: c.txt })))),
     h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('chat'), 'Orientações recebidas'),
-      at.orientacoes.length ? at.orientacoes.map(o => itemOrientacao(o)) : h('div', { class: 'muted', text: 'Nenhuma orientação registrada.' })),
+      at.orientacoes.length ? emOrdemDeHora(at.orientacoes).map(o => itemOrientacao(o)) : h('div', { class: 'muted', text: 'Nenhuma orientação registrada.' })),
     ...(await blocoViagensDoDia(l.data, bd)),
     l.descricao ? h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('editar'), 'Relato'), h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere', text: l.descricao })) : null,
     h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('clipe'), 'Documentos'),
@@ -3934,7 +3936,7 @@ const pintarRelatoAtipico = (ctx, d, imagens) => {
   if (d.aviso) { y += 14; escrever(d.aviso, { peso: 700, cor: '#92400e' }); }
   secao('Orientações recebidas');
   if (!d.orientacoes.length) escrever('Nenhuma orientação registrada.', { cor: '#475569' });
-  d.orientacoes.forEach(o => {
+  emOrdemDeHora(d.orientacoes).forEach(o => {
     y += 16; const y0 = y + 6;
     escrever(o.quem + (o.seguida ? ' (orientação seguida)' : ''), { peso: 800, x: P + 24, larg: IW - 24 });
     escrever(`${quandoOrientacao(o)} · ${o.canal} · anotado em ${dataHoraBR(o.registradoEm)}`, { tam: 22, cor: '#475569', x: P + 24, larg: IW - 24 });
@@ -5601,6 +5603,7 @@ async function renderCalendario() {
 
 async function abrirDiaCalendario(d) {
   const bd = (await batidasDoDia(d)).sort((a, b) => idxSeq(a.tipo) - idxSeq(b.tipo));
+  const viagens = (await listarViagens()).filter(v => v.data === d).sort(ordemViagens);
   const lc = (await listarStore('lancamentos')).filter(l => l.data === d);
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
   const feriadoAuto = !lc.some(l => l.nomeFeriado) && feriadoDoDia(await obterConfig(), d);
@@ -5609,17 +5612,15 @@ async function abrirDiaCalendario(d) {
     feriadoAuto ? h('div', { class: 'card' }, h('strong', { text: `Feriado: ${feriadoAuto}` }), h('div', { class: 'muted', text: 'Dia sem jornada prevista.' })) : null,
     lc.length ? h('div', { class: 'muted', text: 'Lançamentos' }) : null,
     lc.map(l => cartaoLancamento(l, justs)),
-    h('div', { class: 'muted', text: 'Batidas' }),
-    bd.length
-      ? bd.map(b => h('div', { class: 'item', onclick: () => abrirEdicao(b.id) },
+    h('div', { class: 'muted', text: viagens.length ? 'Linha do tempo' : 'Batidas' }),
+    linhaDoTempo(viagens, bd).map(({ v, b }) => v ? cartaoViagem(v, bd) : h('div', { class: 'item', onclick: () => abrirEdicao(b.id) },
           h('div', { class: 'info' },
             h('div', { class: 'hora', text: `${hm(b.hora)}  ${nomeTipo(b.tipo)}` }),
             b.justificativaId ? h('div', { class: 'linha2', text: justs[b.justificativaId] || '' }) : null,
             b.posto ? h('div', { class: 'linha2', text: `Posto: ${b.posto}` }) : null,
             motivoDe(b) ? h('div', { class: 'linha2', text: `Motivo: ${motivoDe(b)}` }) : null,
-            (b.pendenteMotivo || b.pendenteMotivoEntrada) ? h('div', { class: 'linha2', text: 'Motivo pendente' }) : null)))
-      : h('div', { class: 'muted', text: 'Sem batidas neste dia.' }),
-    ...(await blocoViagensDoDia(d, bd)),
+            (b.pendenteMotivo || b.pendenteMotivoEntrada) ? h('div', { class: 'linha2', text: 'Motivo pendente' }) : null))),
+    bd.length ? null : h('div', { class: 'muted', text: 'Sem batidas neste dia.' }),
     lc.some(l => l.atipico) ? null : h('button', { class: 'btn sec ico-btn', type: 'button', style: 'margin-top:12px', onclick: () => abrirFormAtipico(null, d) }, icone('balanca'), h('span', { text: 'Registrar dia atípico' })));
   abrirSheet(formatarData(d), corpo, 'calendario');
 }
@@ -5697,9 +5698,11 @@ function cartaoViagem(v, bd, comTirar = false) {
       comTirar ? h('button', { class: 'btn sec auto', type: 'button', style: 'margin-top:8px', text: 'Não é minha', onclick: () => { if (confirm('Tirar esta viagem do Registro de Ponto? Na Garagem ela continua igual.')) decidirViagem(v.id, 'nao'); } }) : null),
     h('button', { class: 'via-play', type: 'button', 'aria-label': `Ver replay da ${v.sentido} das ${v.inicio}`, onclick: () => abrirReplay(v) }, icone('tocar')));
 }
+/* Viagens do dia intercaladas com as batidas, para as telas de detalhe. */
 async function blocoViagensDoDia(d, bd) {
-  const l = (await listarViagens()).filter(v => v.data === d).sort((a, b) => (a.inicioISO < b.inicioISO ? -1 : 1));
-  return l.length ? [h('div', { class: 'muted', style: 'margin-top:12px', text: 'Viagens' }), ...l.map(v => cartaoViagem(v, bd))] : [];
+  const l = (await listarViagens()).filter(v => v.data === d).sort(ordemViagens);
+  return l.length ? [h('div', { class: 'muted', style: 'margin-top:12px', text: 'Linha do tempo do dia' }),
+    ...linhaDoTempo(l, bd).map(x => x.v ? cartaoViagem(x.v, bd) : linhaBatida(x.b))] : [];
 }
 
 /* Lista de tudo que foi cronometrado na Garagem, para escolher à mão. */
