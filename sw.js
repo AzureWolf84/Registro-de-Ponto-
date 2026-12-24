@@ -36,7 +36,8 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const res = await fetch(req);
+      /* no-cache: confere com o servidor em vez de reaproveitar a cópia HTTP (o GitHub Pages guarda por 10 min) */
+      const res = await fetch(req, { cache: 'no-cache' });
       if (res.ok) cache.put(req, res.clone()).catch(() => {});
       return res;
     } catch {
