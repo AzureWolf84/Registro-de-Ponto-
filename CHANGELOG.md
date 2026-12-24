@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.6.0 — 2026-12-24
+
+Dia atípico: registra expediente mudado pela empresa (dispensa antecipada, entrada postergada, dia inteiro), orientações recebidas, documentos, débito correto no banco de horas, relato em PDF e marca no calendário. O app busca a versão nova já na primeira abertura com internet.
+
 ## v2.5.2 — 2026-12-21
 
 Calendário: período do ponto em destaque, selo de mês atual e blocos separados por mês do calendário, com cores distintas.
