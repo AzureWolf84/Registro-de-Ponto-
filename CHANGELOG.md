@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.10.1 — 2026-12-24
+
+- Telas de detalhe (dia no calendário e dia atípico) em ordem cronológica: viagens e batidas intercaladas; orientações por data e hora.
+
 ## v2.10.0 — 2026-12-24
 
 - Justificativa "Feriado": nome do feriado digitado (sem anexo), marca no calendário e no relatório, dia sem pendência.
