@@ -286,3 +286,63 @@ test('ciclo: grade do calendário começa no dia da semana de 21 do mês anterio
   assert.equal(g.findIndex(x => x), 6);
   assert.equal(g.length % 7, 0);
 });
+
+/* ---------- Dia atípico ---------- */
+vm.runInContext(';globalThis.D = { calcularDia, jornadaDoDia, horasAtipico, diaCompleto, proximoPasso, marcasDoDia, gerarPainel, montarLinhas, horariosLembrete, saidaPrevista, semExcecoesAuto, mapaAtipicos, checklistAtipico, dadosGraficoMes };', ctx);
+const J = ['08:00', '17:30'];
+const cfgAt = (at, data = '2026-12-24') => ({ versoes: [{ vigenteDe: '2000-01-01', intervaloMin: 60, dias: { 0: null, 1: J, 2: J, 3: J, 4: J, 5: J, 6: null } }], excecoes: [], atipicos: at ? { [data]: at } : {} });
+const AT = { motivo: 'Dispensa antecipada pela empresa', batidas: 2, inicio: '08:00', fim: '12:00', tratamento: 'cumprir', apontamento: { inicio: '12:00', fim: '17:30', status: 'Em aprovação' }, orientacoes: [] };
+const bat = (tipo, hora, data = '2026-12-24') => ({ id: tipo, data, tipo, hora: hora + ':00', origem: 'camera', temFoto: true });
+const MEIO = [bat('entrada', '08:00'), bat('saida', '12:00')];
+test('atípico: 08-12 em jornada 08-17:30 debita 4h30 e aponta 1h a mais no pedido 12:00-17:30', () => {
+  const x = puro(ctx.D.horasAtipico(cfgAt(AT), '2026-12-24'));
+  assert.deepEqual([x.contratualMin, x.expedienteMin, x.naoCumpridaMin, x.apontadoMin, x.diferencaMin], [510, 240, 270, 330, 60]);
+  const r = ctx.D.calcularDia(MEIO, cfgAt(AT), '2026-12-24');
+  assert.ok(r.completo); assert.equal(r.trabalhadoMin, 240); assert.equal(r.debito, 270); assert.equal(r.banco + r.extra, 0);
+});
+test('atípico: tratamento abonado não debita; apontado debita o valor do pedido', () => {
+  assert.equal(ctx.D.calcularDia(MEIO, cfgAt({ ...AT, tratamento: 'abonado' }), '2026-12-24').debito, 0);
+  assert.equal(ctx.D.calcularDia(MEIO, cfgAt({ ...AT, tratamento: 'apontado' }), '2026-12-24').debito, 330);
+});
+test('atípico: minutos a mais abatem o débito, atraso soma', () => {
+  assert.equal(ctx.D.calcularDia([bat('entrada', '08:00'), bat('saida', '12:20')], cfgAt(AT), '2026-12-24').debito, 250);
+  assert.equal(ctx.D.calcularDia([bat('entrada', '08:30'), bat('saida', '12:00')], cfgAt(AT), '2026-12-24').debito, 290);
+});
+test('atípico: saída para intervalo sem retorno encerra o dia; sem o registro o dia segue incompleto', () => {
+  const b = [bat('entrada', '08:00'), bat('saida_intervalo', '12:00')];
+  assert.ok(ctx.D.calcularDia(b, cfgAt(AT), '2026-12-24').completo);
+  assert.ok(!ctx.D.calcularDia(b, cfgAt(null), '2026-12-24').completo);
+  assert.ok(!ctx.D.calcularDia(MEIO, cfgAt(null), '2026-12-24').completo);
+  assert.ok(!ctx.D.diaCompleto([...b, bat('retorno_intervalo', '13:00')], AT));
+});
+test('atípico: painel e calendário sem pendência, e com pendência se faltar a saída', () => {
+  const lanc = { id: 'a', data: '2026-12-24', justificativaId: 'just-atipico', anexos: [], atipico: AT };
+  const p = ctx.D.gerarPainel('2027-01', cfgAt(AT), MEIO, [lanc], '2026-12-24', 1200);
+  assert.equal(p.alertas.length, 0); assert.equal(p.diasCompletos, 1); assert.equal(p.diasIncompletos, 0); assert.equal(p.atipicos, 1); assert.equal(p.debitoMes, 270);
+  assert.deepEqual(puro(ctx.D.marcasDoDia(MEIO, [lanc])), ['completa', 'atipico']);
+  const q = ctx.D.gerarPainel('2027-01', cfgAt(AT), MEIO.slice(0, 1), [lanc], '2026-12-24', 1200);
+  assert.equal(q.alertas[0].msg, 'Faltam batidas: Saída');
+  assert.match(ctx.D.montarLinhas('2027-01', cfgAt(AT), MEIO, [lanc], {}, '2026-12-24')[0].justificativas, /Dia atípico: Dispensa/);
+});
+test('atípico: próximo passo, lembretes e saída prevista ignoram o intervalo', () => {
+  assert.equal(ctx.D.proximoPasso([], AT).id, 'entrada');
+  assert.equal(ctx.D.proximoPasso(MEIO.slice(0, 1), AT).id, 'saida');
+  assert.equal(ctx.D.proximoPasso(MEIO, AT), null);
+  assert.equal(ctx.D.proximoPasso(MEIO.slice(0, 1)).id, 'saida_intervalo');
+  assert.deepEqual(puro(ctx.D.horariosLembrete(cfgAt(AT), '2026-12-24')).map(x => x.min), [480, 720]);
+  assert.equal(ctx.D.saidaPrevista(MEIO.slice(0, 1), cfgAt(AT), '2026-12-24', 600).cumprirHM, '12:00');
+});
+test('atípico: dispensa do dia inteiro completa sem batida e debita a jornada', () => {
+  const r = ctx.D.calcularDia([], cfgAt({ ...AT, batidas: 0, inicio: '', fim: '' }), '2026-12-24');
+  assert.ok(r.completo); assert.equal(r.debito, 510); assert.equal(r.trabalhadoMin, 0);
+});
+test('atípico: 4 batidas com entrada postergada mantém o intervalo; dia sem jornada segue como extra', () => {
+  const at4 = { ...AT, batidas: 4, inicio: '10:00', fim: '17:30' };
+  const r = ctx.D.calcularDia([bat('entrada', '10:00'), bat('saida_intervalo', '12:00'), bat('retorno_intervalo', '13:00'), bat('saida', '17:30')], cfgAt(at4), '2026-12-24');
+  assert.equal(r.debito, 120);
+  const s = ctx.D.calcularDia([bat('entrada', '08:00', '2026-12-26'), bat('saida', '12:00', '2026-12-26')], cfgAt(AT, '2026-12-26'), '2026-12-26');
+  assert.equal(s.extra, 240); assert.equal(s.debito, 0);
+});
+test('atípico: o mapa em memória nunca é gravado na configuração', () => {
+  assert.equal('atipicos' in ctx.D.semExcecoesAuto(cfgAt(AT)), false);
+});

@@ -548,6 +548,26 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 .proj-linha small{flex-basis:100%;color:var(--muted)}
 .fech-dif{display:block;margin-top:6px;white-space:normal}
 .ok-tag{background:rgba(40,190,120,.22);color:#c9f7df;border-color:rgba(70,220,150,.5)}
+
+/* ---------- Dia atípico ---------- */
+.dot.atipico{background:#c4b5fd;box-shadow:0 0 6px rgba(167,139,250,.8)}
+.at-aviso{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-family:inherit;color:#fff;cursor:pointer;border-color:#c4b5fd!important}
+.at-aviso .ico{flex:none;width:26px;height:26px;color:#c4b5fd}
+.at-aviso > div{flex:1;min-width:0}
+.at-aviso strong,.at-aviso span:not(.ico){display:block}
+.at-aviso span:not(.ico){font-size:13.5px;color:#cfe3ff;margin-top:2px}
+.at-duas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.at-duas > *{min-width:0}
+.at-orient{border-left:4px solid #64748b;padding:8px 0 8px 12px;margin-top:10px;overflow-wrap:anywhere}
+.at-orient.seguida{border-color:#22c55e}
+.at-orient p{margin:4px 0 0}
+.at-check{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:14.5px}
+.at-check b{flex:none;width:22px;text-align:center}
+.at-check.ok b{color:#4ade80}.at-check.falta{color:#cfe3ff}.at-check.falta b{color:#fbbf24}
+#btnNovoAtipico{margin-bottom:14px}
+.passo .passo-na{font-size:min(12px,3vw)!important;font-weight:600;white-space:nowrap}
+.at-acoes{display:grid;gap:12px;margin:14px 0}
+.at-acoes .btn{width:100%;margin:0}
 </style>
 </head>
 <body>
@@ -588,6 +608,7 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
     </div>
     <div class="progresso" id="progresso"></div>
     <div class="faixa" id="previsto"></div>
+    <div id="atipicoHoje"></div>
     <div id="saidaPrev"></div>
     <div class="erro" id="erro"></div>
     <button class="btn sec btn-linha" id="btnManual" type="button"><span class="ico" data-ico="editar"></span><span class="btn-txt">Registrar manualmente</span><span class="ico seta" data-ico="seta"></span></button>
@@ -613,6 +634,7 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 
   <section id="t-lancamentos" hidden>
     <button class="btn prim ico-btn" id="btnNovoLanc" type="button"><span class="ico" data-ico="mais"></span><span>Novo lançamento</span></button>
+    <button class="btn sec ico-btn" id="btnNovoAtipico" type="button"><span class="ico" data-ico="balanca"></span><span>Registrar dia atípico</span></button>
     <div id="lista-lanc" style="margin-top:14px"></div>
   </section>
 
@@ -681,8 +703,10 @@ const SEQ = [
 const NOME_DIAS = { 0: 'Domingo', 1: 'Segunda', 2: 'Terça', 3: 'Quarta', 4: 'Quinta', 5: 'Sexta', 6: 'Sábado' };
 const idxSeq = id => SEQ.findIndex(s => s.id === id);
 const nomeTipo = id => SEQ.find(s => s.id === id)?.nome || id;
-const proximoPasso = dia => {
+const proximoPasso = (dia, at = null) => {
   const feitos = new Set(dia.map(b => b.tipo));
+  /* Dia atípico de 2 batidas: depois da entrada, a próxima é a saída */
+  if (at?.batidas === 2) return diaCompleto(dia, at) ? null : SEQ.find(s => (s.id === 'entrada' || s.id === 'saida') && !feitos.has(s.id)) || null;
   return SEQ.find(s => !feitos.has(s.id)) || null;
 };
 const ordemValida = dia => {
@@ -717,28 +741,72 @@ const LIMITE_BANCO_DIARIO_MIN = 60;
 const LIMITE_TRABALHO_DIA_MIN = 720;
 const DESCANSO_MINIMO_MIN = 660;
 
-/* Jornada e intervalo que valem para um dia: exceção datada ou versão vigente */
-const jornadaDoDia = (cfg, data) => {
+/* Jornada contratual de um dia, sem considerar dia atípico: exceção datada ou versão vigente */
+const jornadaNormalDoDia = (cfg, data) => {
   const v = vigenteEm(cfg, data);
   const ex = (cfg.excecoes || []).find(e => e.data === data);
   return { intervaloMin: v.intervaloMin, jornada: ex ? ex.jornada : v.dias[diaDaSemana(data)] };
+};
+/* Dia atípico: a empresa mudou o expediente daquele dia (dispensa antecipada, entrada postergada etc.).
+   Fica num lançamento com o campo "atipico"; obterConfig o expõe em cfg.atipicos, só em memória.
+   batidas: 4 (com intervalo), 2 (só entrada e saída) ou 0 (dispensa do dia inteiro). */
+const atipicoDoDia = (cfg, data) => (cfg.atipicos && cfg.atipicos[data]) || null;
+const minHM = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+/* Jornada e intervalo que valem para um dia. No dia atípico, vale o expediente definido pela empresa, dentro da jornada contratual. */
+const jornadaDoDia = (cfg, data) => {
+  const n = jornadaNormalDoDia(cfg, data);
+  const at = atipicoDoDia(cfg, data);
+  if (!at) return n;
+  const intervaloMin = at.batidas === 4 ? n.intervaloMin : 0;
+  if (!n.jornada || at.batidas === 0) return { intervaloMin, jornada: null };
+  return { intervaloMin, jornada: [
+    minHM(Math.max(minutos(at.inicio), minutos(n.jornada[0]))),
+    minHM(Math.min(minutos(at.fim), minutos(n.jornada[1])))
+  ] };
+};
+const duracaoJornada = ({ intervaloMin, jornada }) => (jornada ? Math.max(0, minutos(jornada[1]) - minutos(jornada[0]) - intervaloMin) : 0);
+/* Horas do dia atípico: contratual, expediente, não cumpridas (intervalo não é jornada: art. 71, § 2º, da CLT) e apontadas na empresa */
+const horasAtipico = (cfg, data, at = atipicoDoDia(cfg, data)) => {
+  const contratualMin = duracaoJornada(jornadaNormalDoDia(cfg, data));
+  const expedienteMin = duracaoJornada(jornadaDoDia({ ...cfg, atipicos: { [data]: at } }, data));
+  const naoCumpridaMin = Math.max(0, contratualMin - expedienteMin);
+  const ap = at?.apontamento;
+  const apontadoMin = ap?.inicio && ap?.fim ? Math.max(0, minutos(ap.fim) - minutos(ap.inicio)) : 0;
+  const debitoMin = at?.tratamento === 'abonado' ? 0 : at?.tratamento === 'apontado' ? apontadoMin : naoCumpridaMin;
+  return { contratualMin, expedienteMin, naoCumpridaMin, apontadoMin, debitoMin, diferencaMin: apontadoMin ? apontadoMin - naoCumpridaMin : 0 };
+};
+/* Última batida do dia atípico de 2 batidas: a saída, ou a saída para intervalo que não teve retorno */
+const ultimaDoDia = (p, at) => p.saida || (at && at.batidas !== 4 && !p.retorno_intervalo ? p.saida_intervalo : null) || null;
+const diaCompleto = (batidas, at = null) => {
+  const p = Object.fromEntries(batidas.map(b => [b.tipo, b]));
+  if (!at || at.batidas === 4) return SEQ.every(s => p[s.id]);
+  if (at.batidas === 0 && !batidas.length) return true;
+  if (!p.entrada) return false;
+  const semIntervaloAberto = !p.saida_intervalo === !p.retorno_intervalo;
+  return p.saida ? semIntervaloAberto : !!(p.saida_intervalo && !p.retorno_intervalo);
 };
 
 const calcularDia = (batidas, cfg, data) => {
   const { intervaloMin, jornada } = jornadaDoDia(cfg, data);
   const p = Object.fromEntries(batidas.map(b => [b.tipo, b]));
   const r = { data, prevista: !!jornada, completo: false, trabalhadoMin: 0, banco: 0, extra: 0, debito: 0, excessoJornadaMin: 0, detalhes: [] };
-  if (!['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'].every(t => p[t])) return r;
+  const at = atipicoDoDia(cfg, data);
+  if (at) { r.atipico = true; r.prevista = !!jornadaNormalDoDia(cfg, data).jornada; }
+  if (!diaCompleto(batidas, at)) return r;
   r.completo = true;
-  r.trabalhadoMin = (minutos(p.saida_intervalo.hora) - minutos(p.entrada.hora))
-                  + (minutos(p.saida.hora) - minutos(p.retorno_intervalo.hora));
-  if (!jornada) {
+  const ultima = ultimaDoDia(p, at);
+  const temIntervalo = !!(p.saida_intervalo && p.retorno_intervalo);
+  const usadoInt = temIntervalo ? minutos(p.retorno_intervalo.hora) - minutos(p.saida_intervalo.hora) : 0;
+  r.trabalhadoMin = ultima ? minutos(ultima.hora) - minutos(p.entrada.hora) - usadoInt : 0;
+  if (!ultima) {
+    r.detalhes.push('dispensa do dia inteiro');
+  } else if (!jornada) {
     r.extra = r.trabalhadoMin;
     r.detalhes.push('dia sem jornada prevista: tudo é hora extra');
   } else {
     const ini = minutos(jornada[0]);
     const fim = minutos(jornada[1]);
-    [['entrada antecipada', ini - minutos(p.entrada.hora)], ['saída tardia', minutos(p.saida.hora) - fim]].forEach(([nome, dif]) => {
+    [['entrada antecipada', ini - minutos(p.entrada.hora)], ['saída tardia', minutos(ultima.hora) - fim]].forEach(([nome, dif]) => {
       if (dif <= 0) return;
       const banco = Math.min(dif, LIMITE_BANCO_DIARIO_MIN);
       const extra = dif - banco;
@@ -747,12 +815,23 @@ const calcularDia = (batidas, cfg, data) => {
       r.detalhes.push(`${nome}: ${dif} min (${banco} min banco${extra ? `, ${extra} min hora extra` : ''})`);
     });
     /* Débitos */
-    const excedenteInt = (minutos(p.retorno_intervalo.hora) - minutos(p.saida_intervalo.hora)) - intervaloMin;
+    const excedenteInt = temIntervalo ? usadoInt - intervaloMin : 0;
     if (excedenteInt > 0) { r.debito += excedenteInt; r.detalhes.push(`intervalo excedido: ${excedenteInt} min descontados`); }
     const atraso = minutos(p.entrada.hora) - ini;
     if (atraso > TOLERANCIA_MIN) { r.debito += atraso - TOLERANCIA_MIN; r.detalhes.push(`atraso: ${atraso - TOLERANCIA_MIN} min descontados`); }
-    const saidaAntecipada = fim - minutos(p.saida.hora);
+    const saidaAntecipada = fim - minutos(ultima.hora);
     if (saidaAntecipada > TOLERANCIA_MIN) { r.debito += saidaAntecipada - TOLERANCIA_MIN; r.detalhes.push(`saída antecipada: ${saidaAntecipada - TOLERANCIA_MIN} min descontados`); }
+  }
+  /* Dia atípico: as horas não cumpridas viram débito conforme o tratamento; o que foi trabalhado a mais abate antes */
+  if (at) {
+    const falta = horasAtipico(cfg, data, at).debitoMin;
+    if (falta > 0) {
+      const deExtra = Math.min(falta, r.extra);
+      const deBanco = Math.min(falta - deExtra, r.banco);
+      r.extra -= deExtra; r.banco -= deBanco;
+      r.debito += falta - deExtra - deBanco;
+      r.detalhes.push(`dia atípico: ${falta - deExtra - deBanco} min de débito`);
+    } else r.detalhes.push('dia atípico: sem débito');
   }
   /* Teto de 12 h de trabalho no dia: o excedente não é creditado */
   const excesso = Math.max(0, r.trabalhadoMin - LIMITE_TRABALHO_DIA_MIN);
@@ -856,7 +935,7 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
   const p = {
     trabalhadasMin: 0, bancoMes: 0, extraMes: 0, debitoMes: 0,
     diasPrevistos: 0, diasCompletos: 0, diasIncompletos: 0,
-    atestados: 0, anexosAtestados: 0, declaracoes: 0, faltas: 0,
+    atestados: 0, anexosAtestados: 0, declaracoes: 0, faltas: 0, atipicos: 0,
     porJust: {}, alertas: [], interjornadas: 0
   };
   const interj = marcarInterjornadas(batidas);
@@ -866,7 +945,10 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
     const calc = calcularDia(bd, cfg, d);
     const jornada = jornadaDoDia(cfg, d).jornada;
     const lancDia = lancMes.filter(l => l.data === d);
-    if (jornada) p.diasPrevistos++;
+    const at = atipicoDoDia(cfg, d);
+    if (jornada || (at && calc.prevista)) p.diasPrevistos++;
+    if (at) p.atipicos++;
+    const semIntervalo = !!at && at.batidas !== 4 && !bd.some(b => b.tipo.endsWith('_intervalo'));
     if (calc.completo) { p.diasCompletos++; p.trabalhadasMin += calc.trabalhadoMin; }
     if (bd.length && !calc.completo) p.diasIncompletos++;
     p.bancoMes += calc.banco;
@@ -874,7 +956,7 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
     p.debitoMes += calc.debito;
     const fimPassou = d < hojeStr || (!!jornada && agoraMin > minutos(jornada[1]));
     if (bd.length && !calc.completo && fimPassou) {
-      const faltam = SEQ.filter(s => !bd.some(b => b.tipo === s.id)).map(s => s.nome).join(', ');
+      const faltam = SEQ.filter(s => !bd.some(b => b.tipo === s.id) && !(semIntervalo && s.id.endsWith('_intervalo'))).map(s => s.nome).join(', ');
       p.alertas.push({ data: d, msg: `Faltam batidas: ${faltam}` });
     }
     if (!bd.length && jornada && fimPassou && !lancDia.length && inicioUso && d >= inicioUso) {
@@ -935,7 +1017,7 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
       ...bd.filter(b => b.origem === 'faltante').map(b => `Não batida: ${b.motivoFaltante}${b.temFoto ? '' : ' (sem imagem)'}`),
       ...bd.filter(b => b.motivoSaida).map(b => `Motivo: ${b.motivoSaida}`),
       ...bd.filter(b => b.motivoEntrada).map(b => `Motivo entrada: ${b.motivoEntrada}`),
-      ...lancMes.filter(l => l.data === d).map(l => justs[l.justificativaId])
+      ...lancMes.filter(l => l.data === d).map(l => (l.atipico ? `Dia atípico: ${l.atipico.motivo}` : justs[l.justificativaId]))
     ].filter(Boolean);
     return {
       data: d,
@@ -1032,6 +1114,7 @@ const horariosLembrete = (cfg, data) => {
   if (!j) return [];
   const ini = minutos(j[0]);
   const almoco = ini + Math.round((cfg.lembretes?.almocoAposHoras ?? 4) * 60);
+  if (atipicoDoDia(cfg, data)?.batidas === 2) return [{ tipo: 'entrada', min: ini }, { tipo: 'saida', min: minutos(j[1]) }];
   return [
     { tipo: 'entrada', min: ini },
     { tipo: 'saida_intervalo', min: almoco },
@@ -1180,12 +1263,13 @@ const deveAlarmarRetorno = (dia, intervaloMin, agoraMin, jaTocou, temLancamento)
    batida faltante sem imagem ou dia incompleto) e 'lancamento' (há lançamento no dia). */
 const marcasDoDia = (batidasDia, lancsDia) => {
   const marcas = [];
-  const tipos = new Set(batidasDia.map(b => b.tipo));
   const pendente = batidasDia.some(b => b.pendenteMotivo || b.pendenteMotivoEntrada || (b.origem === 'faltante' && !b.temFoto));
-  const completa = ['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'].every(t => tipos.has(t));
+  const at = lancsDia.find(l => l.atipico)?.atipico || null;
+  const completa = diaCompleto(batidasDia, at);
   if (batidasDia.length && completa && !pendente) marcas.push('completa');
   if (pendente || (batidasDia.length && !completa)) marcas.push('pendencia');
-  if (lancsDia.length) marcas.push('lancamento');
+  if (at) marcas.push('atipico');
+  if (lancsDia.some(l => !l.atipico)) marcas.push('lancamento');
   return marcas;
 };
 /* Grade do mês: células nulas antes do dia 1 e depois do último dia, para completar semanas */
@@ -1210,7 +1294,8 @@ const dadosGraficoMes = (ym, cfg, batidas, hojeStr) => {
   let acumulado = 0;
   diasDoMes(ym).forEach(d => {
     const { intervaloMin, jornada } = jornadaDoDia(cfg, d);
-    const previstoMin = jornada ? (minutos(jornada[1]) - minutos(jornada[0]) - intervaloMin) : 0;
+    const at = atipicoDoDia(cfg, d);
+    const previstoMin = duracaoJornada({ intervaloMin, jornada }) + (at ? horasAtipico(cfg, d, at).debitoMin : 0);
     const passado = d <= hojeStr;
     const calc = passado ? calcularDia(porDia[d] || [], cfg, d) : null;
     const trabalhadoMin = calc && calc.completo ? calc.trabalhadoMin : 0;
@@ -1466,12 +1551,13 @@ const hmDeMin = n => `${p2(Math.floor(n / 60))}:${p2(n % 60)}`;
 const saidaPrevista = (dia, cfg, data, agoraMin) => {
   const { intervaloMin, jornada } = jornadaDoDia(cfg, data);
   const p = Object.fromEntries(dia.map(b => [b.tipo, b]));
-  if (!jornada || !p.entrada || p.saida) return null;
+  const at = atipicoDoDia(cfg, data);
+  if (!jornada || !p.entrada || p.saida || (at && diaCompleto(dia, at))) return null;
   const ini = minutos(jornada[0]), fim = minutos(jornada[1]);
   const trabalhoPrevisto = (fim - ini) - intervaloMin;
   if (trabalhoPrevisto <= 0) return null;
   const ent = minutos(p.entrada.hora);
-  let intervalo = intervaloMin, estimado = true;
+  let intervalo = intervaloMin, estimado = intervaloMin > 0;
   if (p.saida_intervalo && p.retorno_intervalo) {
     intervalo = minutos(p.retorno_intervalo.hora) - minutos(p.saida_intervalo.hora);
     estimado = false;
@@ -1563,7 +1649,26 @@ const excecoesDeFeriados = (cfg, anoIni, anoFim) => {
   return listaFeriados(cfg, anoIni, anoFim).filter(x => !manuais.has(x.data))
     .map(x => ({ data: x.data, jornada: null, auto: true, nome: x.nome }));
 };
-const semExcecoesAuto = cfg => ({ ...cfg, excecoes: (cfg.excecoes || []).filter(e => !e.auto) });
+const semExcecoesAuto = cfg => {
+  const { atipicos, ...resto } = cfg;   /* atipicos existe só em memória */
+  return { ...resto, excecoes: (cfg.excecoes || []).filter(e => !e.auto) };
+};
+const mapaAtipicos = lancs => Object.fromEntries(lancs.filter(l => l.atipico).map(l => [l.data, l.atipico]));
+/* Conteúdo do registro que entra no hash do livro: qualquer mudança posterior aparece na verificação */
+const essenciaAtipico = l => ({ data: l.data, descricao: l.descricao || '', atipico: l.atipico, anexos: (l.anexos || []).map(a => ({ nome: a.nome, sha: a.sha || '' })) });
+/* O que sustenta o registro, em ordem de peso: documento da empresa pesa mais que relato próprio */
+const CATEGORIAS_ANEXO = { comunicado: 'Comunicado da empresa', solicitacao: 'Solicitação no sistema', aprovacao: 'Aprovação ou recusa', outro: 'Outro documento' };
+const checklistAtipico = (l, batidasDia) => {
+  const tem = c => (l.anexos || []).some(a => a.categoria === c);
+  const at = l.atipico;
+  return [
+    { ok: tem('comunicado'), txt: 'Comunicado da empresa anexado' },
+    { ok: tem('solicitacao'), txt: 'Print da solicitação no sistema anexado' },
+    { ok: (at.orientacoes || []).some(o => o.seguida), txt: 'Orientação que você seguiu identificada' },
+    { ok: at.batidas === 0 ? true : diaCompleto(batidasDia, at) && batidasDia.every(b => b.temFoto), txt: at.batidas === 0 ? 'Dia sem batidas previstas' : 'Batidas do dia completas e com foto' },
+    { ok: tem('aprovacao'), txt: 'Print da aprovação (ou recusa) anexado' }
+  ];
+};
 const comFeriados = (cfg, anoIni, anoFim) => {
   const base = semExcecoesAuto(cfg);
   return { ...base, excecoes: [...base.excecoes, ...excecoesDeFeriados(base, anoIni, anoFim)] };
@@ -1822,6 +1927,8 @@ function abrirSheet(titulo, corpo, ico) {
     corpo
   );
   document.getElementById('sheet').classList.add('aberto');
+  document.getElementById('sheet').scrollTop = 0;
+  document.getElementById('sheetBox').scrollTop = 0;
 }
 function fecharSheet() {
   document.getElementById('sheet').classList.remove('aberto');
@@ -1955,8 +2062,14 @@ const anotarExclusaoNoLivro = b => anexarAoLivro({ acao: 'excluiu', batidaId: b.
 /* Reancora o livro no estado atual (importação, restauração, mesclagem ou migração): fica visível na verificação */
 const reancorarLivro = async motivo => {
   const estado = (await todasBatidas()).map(resumoBatida);
-  return anexarAoLivro({ acao: 'reancora', motivo, estado });
+  const e = await anexarAoLivro({ acao: 'reancora', motivo, estado });
+  for (const l of (await listarStore('lancamentos')).filter(x => x.atipico)) await anotarAtipicoNoLivro(l);
+  return e;
 };
+/* Dia atípico no livro: guarda data e hora do registro e o hash do conteúdo (inclusive dos anexos) */
+const shaAtipico = l => sha256Hex(estavel(essenciaAtipico(l)));
+const anotarAtipicoNoLivro = async l => anexarAoLivro({ acao: 'atipico', batidaId: l.id, dados: { data: l.data, sha: await shaAtipico(l) } });
+const entradaAtipicoNoLivro = async id => (await listarStore('cadeia')).filter(e => e.acao === 'atipico' && e.batidaId === id).sort((a, b) => b.seq - a.seq)[0] || null;
 const migrarLivro = async () => {
   if ((await ultimaEntradaLivro()) || !(await todasBatidas()).length) return;
   await reancorarLivro('primeira versão do livro (batidas já existentes)');
@@ -1965,6 +2078,14 @@ async function verificarIntegridade() {
   const entradas = await listarStore('cadeia');
   const batidas = await todasBatidas();
   const r = await verificarLivro(entradas, batidas, sha256Hex);
+  if (!r.quebra) {
+    for (const l of (await listarStore('lancamentos')).filter(x => x.atipico)) {
+      const e = await entradaAtipicoNoLivro(l.id);
+      let anexosOk = true;
+      for (const a of l.anexos) if (a.sha && (await shaBlob(a.blob)) !== a.sha) anexosOk = false;
+      if (!e || e.dados.sha !== (await shaAtipico(l)) || !anexosOk) r.divergencias.push({ id: l.id, data: l.data, tipo: 'dia atípico', problema: e ? 'registro de dia atípico alterado fora do app' : 'dia atípico sem registro no livro' });
+    }
+  }
   if (r.estado) {
     /* fotos: compara o hash guardado no livro com a foto atual */
     for (const [id, esperado] of r.estado) {
@@ -1976,8 +2097,8 @@ async function verificarIntegridade() {
       }
     }
     delete r.estado;
-    r.ok = r.divergencias.length === 0;
   }
+  if (!r.quebra) r.ok = r.divergencias.length === 0;
   return r;
 }
 /* Gravações em sequência: uma de cada vez nesta aba e uma aba por vez no aparelho (evita batida duplicada) */
@@ -2016,9 +2137,10 @@ const nomeJust = async id => (await pedido(store('justificativas').get(id)))?.no
 /* Configuração com os feriados automáticos já aplicados como exceções "sem jornada" (só em memória, nunca gravadas) */
 const obterConfig = async () => {
   const c = await pedido(store('config').get('principal'));
-  if (!c || !c.feriados?.ativo) return c;
+  if (!c) return c;
   const ano = new Date().getFullYear();
-  return comFeriados(c, ano - 6, ano + 1);
+  const base = c.feriados?.ativo ? comFeriados(c, ano - 6, ano + 1) : c;
+  return { ...base, atipicos: mapaAtipicos(await listarStore('lancamentos')) };
 };
 
 async function semear() {
@@ -2035,6 +2157,7 @@ async function estadoBanco(cfg) {
   const todas = await todasBatidas();
   const porDia = {};
   todas.forEach(b => { (porDia[b.data] ??= []).push(b); });
+  Object.keys(cfg.atipicos || {}).forEach(d => { if (d <= hoje()) porDia[d] ??= []; });   /* dispensa do dia inteiro não tem batida */
   const dias = Object.keys(porDia).sort().map(d => calcularDia(porDia[d], cfg, d));
   const creditosMap = {};
   dias.forEach(r => { const ym = cicloDe(r.data); creditosMap[ym] = (creditosMap[ym] || 0) + r.banco; });
@@ -2051,12 +2174,13 @@ async function estadoBanco(cfg) {
 async function renderInicio() {
   const cfg = await obterConfig();
   const dia = await batidasDoDia(hoje());
-  const prox = proximoPasso(dia);
+  const atHoje = atipicoDoDia(cfg, hoje());
+  const prox = proximoPasso(dia, atHoje);
   document.getElementById('dataHoje').textContent =
     capInicio(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }));
   document.getElementById('progresso').replaceChildren(...SEQ.map(s => {
     const f = dia.find(b => b.tipo === s.id);
-    return h('div', { class: 'passo' + (f ? ' feito' : '') }, icone(s.id), h('span', { class: 'passo-nome', text: s.nome }), h('small', { text: f ? hm(f.hora) : '—' }));
+    return h('div', { class: 'passo' + (f ? ' feito' : '') }, icone(s.id), h('span', { class: 'passo-nome', text: s.nome }), h('small', (!f && atHoje?.batidas === 2 && s.id.endsWith('_intervalo')) ? { class: 'passo-na', text: 'dispensado' } : { text: f ? hm(f.hora) : '—' }));
   }));
   document.getElementById('proximaTxt').textContent = prox ? prox.nome : 'Jornada de hoje concluída';
   const concluido = !prox;
@@ -2076,8 +2200,14 @@ async function renderInicio() {
   const { intervaloMin: intPrev, jornada: jPrev } = jornadaDoDia(cfg, hoje());
   document.getElementById('previsto').replaceChildren(...(jPrev ? [
     h('div', { class: 'faixa-col' }, icone('relogio'), h('div', {}, h('span', { text: 'Previsto hoje:' }), h('strong', { text: `${jPrev[0]} às ${jPrev[1]}` }))),
-    h('div', { class: 'faixa-col' }, icone('ampulheta'), h('div', {}, h('span', { text: 'Intervalo de' }), h('strong', { text: `${intPrev} min` })))
+    h('div', { class: 'faixa-col' }, icone('ampulheta'), h('div', {}, h('span', { text: intPrev ? 'Intervalo de' : 'Intervalo:' }), h('strong', { text: intPrev ? `${intPrev} min` : 'sem' })))
   ] : [h('div', { class: 'faixa-col unica' }, icone('relogio'), h('div', {}, h('strong', { text: 'Hoje não há jornada prevista' })))]));
+
+  const atAbertos = (await listarStore('lancamentos')).filter(l => l.atipico && (l.data === hoje() || l.atipico.situacao === 'aberta')).sort((a, b) => (a.data < b.data ? 1 : -1));
+  document.getElementById('atipicoHoje').replaceChildren(...atAbertos.map(l => h('button', { class: 'card at-aviso', type: 'button', onclick: () => abrirAtipico(l.id) },
+    icone('balanca'), h('div', {},
+      h('strong', { text: l.data === hoje() ? 'Hoje é um dia atípico' : `Dia atípico de ${fmtDataBR(l.data)}` }),
+      h('span', { text: `${resumoExpediente(l.atipico)}${l.atipico.situacao === 'aberta' ? ' · aguardando desfecho' : ''}` })), icone('seta'))));
 
   const temDados = (await todasBatidas()).length > 0;
   const lembrar = precisaLembreteBackup(cfg.ultimoBackupDia, cfg.lembreteBackupDias ?? 30, hoje(), temDados);
@@ -2128,6 +2258,7 @@ async function renderInicio() {
     jVence ? h('div', { class: 'tag alerta', text: `Vence em até ${jVence.dias} dias: ${hhmm(jVence.vence)}${proj.proximo ? ` · compense até ${formatarData(proj.proximo.usarAte)}` : ''}` }) : null,
     btnBanco('grafico', 'Jornada e banco de horas', abrirConfiguracoes),
     btnBanco('ampulheta', 'Projeção e vencimentos', abrirProjecao),
+    btnBanco('balanca', 'Registrar dia atípico', () => abrirFormAtipico()),
     btnBanco('cadeado', 'Fechamento mensal', abrirFechamento),
     btnBanco('moedas', 'Valor das horas (R$)', abrirValorHoras),
     btnBanco('sino', 'Alarmes e lembretes', abrirAlarmes),
@@ -2198,7 +2329,7 @@ let ctx = null;
 async function baterCamera() {
   mostrarErro('');
   const dia = await batidasDoDia(hoje());
-  const prox = proximoPasso(dia);
+  const prox = proximoPasso(dia, atipicoDoDia(await obterConfig(), hoje()));
   if (!prox) return;
   ctx = { tipo: prox.id, hora: agoraHora() };
   pedirFoto(blob => confirmarFotoBatida(blob), () => { ctx.hora = agoraHora(); });
@@ -2286,9 +2417,10 @@ async function gravarBatidaCameraTravada(blob, motivo, motivoEnt) {
 async function abrirManual() {
   mostrarErro('');
   const dia = await batidasDoDia(hoje());
-  const faltam = SEQ.filter(s => !dia.some(b => b.tipo === s.id));
+  const at2 = atipicoDoDia(await obterConfig(), hoje())?.batidas === 2;
+  const faltam = SEQ.filter(s => !dia.some(b => b.tipo === s.id) && !(at2 && s.id.endsWith('_intervalo')));
   if (!faltam.length) { mostrarErro('Todas as batidas de hoje já foram registradas.'); return; }
-  const justs = (await listarStore('justificativas')).sort(byNome);
+  const justs = (await listarStore('justificativas')).filter(j => j.id !== 'just-atipico').sort(byNome);
   const agora = hm(agoraHora());
   let foto = null;
 
@@ -2999,7 +3131,8 @@ async function renderPainel() {
       tile(String(p.diasIncompletos), 'Dias com batida incompleta'),
       tile(String(p.atestados), `Atestados (${p.anexosAtestados} anexo(s))`),
       tile(String(p.declaracoes), 'Declarações de horas'),
-      tile(String(p.faltas), 'Faltas e ausências')),
+      tile(String(p.faltas), 'Faltas e ausências'),
+      p.atipicos ? tile(String(p.atipicos), 'Dias atípicos registrados') : null),
     ...graficos,
     h('div', { class: 'card', style: 'margin-top:14px' },
       h('strong', { text: 'Justificativas do mês' }),
@@ -3259,13 +3392,14 @@ async function renderLancamentos() {
       h('div', { class: 'lanc-tit', text: formatarData(l.data) }),
       h('div', { class: 'lanc-just' + (l.justificativaId === 'just-banco' ? ' banco' : ''), text: justs[l.justificativaId] || 'Justificativa' }),
       l.minutosCompensados ? h('div', { class: 'lanc-desc', text: `Compensado: ${hhmm(l.minutosCompensados)}` }) : null,
-      l.descricao ? h('div', { class: 'lanc-desc', text: l.descricao }) : null,
+      l.atipico ? h('div', { class: 'lanc-desc', text: `${l.atipico.motivo} · ${resumoExpediente(l.atipico)}` }) : null,
+      l.descricao && !l.atipico ? h('div', { class: 'lanc-desc', text: l.descricao }) : null,
       h('div', { class: 'lanc-anexo' }, icone('clipe'), `${l.anexos.length} anexo(s)`)),
     h('span', { class: 'lanc-seta' }, icone('dir')))));
 }
 
 async function abrirNovoLancamento() {
-  const justs = (await listarStore('justificativas')).sort(byNome);
+  const justs = (await listarStore('justificativas')).filter(j => j.id !== 'just-atipico').sort(byNome);
   const cfg = await obterConfig();
   const inputData = h('input', { type: 'date', value: hoje() });
   const selJust = h('select', {}, justs.map(j => h('option', { value: j.id, text: j.nome })));
@@ -3305,6 +3439,7 @@ async function abrirNovoLancamento() {
         if (!selJust.value) return erroSheet('Escolha a justificativa.');
         let minComp = 0;
         if (selJust.value === 'just-banco') {
+          if (cfg.atipicos?.[inputData.value]) return erroSheet('Este dia já tem um registro de dia atípico, que calcula o débito do banco. Um lançamento aqui descontaria duas vezes.');
           minComp = parseInt(campoMin.value, 10);
           if (!minComp || minComp <= 0) return erroSheet('Informe os minutos a compensar.');
           const est = await estadoBanco(cfg);
@@ -3326,9 +3461,342 @@ async function abrirNovoLancamento() {
   ), 'lancamento');
 }
 
+/* ---------- Dia atípico: expediente mudado pela empresa, orientações recebidas e documentos ---------- */
+const MOTIVOS_ATIPICO = ['Dispensa antecipada pela empresa', 'Entrada postergada pela empresa', 'Dispensa do dia inteiro', 'Orientações divergentes', 'Falha no relógio ou no sistema', 'Outro'];
+const TRATAMENTOS_ATIPICO = { cumprir: 'Debitar só as horas da jornada não cumpridas', apontado: 'Debitar o mesmo que foi apontado na empresa', abonado: 'Sem débito (dispensa abonada)' };
+const STATUS_APONTAMENTO = ['Em aprovação', 'Aprovado', 'Recusado', 'Corrigido'];
+const CANAIS_ORIENTACAO = ['Conversa presencial', 'Telefone', 'WhatsApp ou chat', 'E-mail', 'Comunicado oficial'];
+const resumoExpediente = at => at.batidas === 0 ? 'dispensa do dia inteiro' : `${at.inicio} às ${at.fim} · ${at.batidas} batidas${at.batidas === 2 ? ', sem intervalo' : ''}`;
+const dataHoraBR = iso => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const quandoOrientacao = o => `${fmtDataBR(o.data)}${o.hora ? ' às ' + o.hora : ''}`;
+const avisoDiferenca = x => x.diferencaMin > 0
+  ? `O apontamento soma ${hhmm(x.apontadoMin)}, mas a jornada não cumprida é de ${hhmm(x.naoCumpridaMin)}: ${hhmm(x.diferencaMin)} a mais. Intervalo não conta como jornada (art. 71, § 2º, da CLT).`
+  : x.diferencaMin < 0 ? `O apontamento soma ${hhmm(x.apontadoMin)}, menos que a jornada não cumprida (${hhmm(x.naoCumpridaMin)}).` : '';
+
+async function abrirFormAtipico(id = null, dataInicial = null) {
+  const existente = id ? await pedido(store('lancamentos').get(id)) : null;
+  const cfg = await obterConfig();
+  const at0 = existente?.atipico || {};
+  const ap0 = at0.apontamento || {};
+  const opcoes = (lista, atual) => lista.map(([v, t]) => h('option', { value: v, text: t, ...(String(v) === String(atual) ? { selected: true } : {}) }));
+  const data = h('input', { type: 'date', value: existente?.data || dataInicial || hoje(), ...(existente ? { disabled: true } : {}) });
+  const motivo = h('select', {}, opcoes(MOTIVOS_ATIPICO.map(m => [m, m]), at0.motivo));
+  const batidas = h('select', {}, opcoes([[2, '2: entrada e saída, sem intervalo'], [4, '4: com intervalo'], [0, 'Nenhuma: dispensa do dia inteiro']], at0.batidas ?? 2));
+  const inicio = h('input', { type: 'time', value: at0.inicio || '' });
+  const fim = h('input', { type: 'time', value: at0.fim || '' });
+  const blocoHoras = h('div', { class: 'at-duas' }, campo('Início', inicio), campo('Fim', fim));
+  const trat = h('select', {}, opcoes(Object.entries(TRATAMENTOS_ATIPICO), at0.tratamento || 'cumprir'));
+  const apIni = h('input', { type: 'time', value: ap0.inicio || '' });
+  const apFim = h('input', { type: 'time', value: ap0.fim || '' });
+  const apTipo = h('input', { type: 'text', value: ap0.tipo || '', placeholder: 'Ex.: Banco de Horas Negativo' });
+  const apStatus = h('select', {}, opcoes(STATUS_APONTAMENTO.map(x => [x, x]), ap0.status || 'Em aprovação'));
+  const relato = h('textarea', { rows: '4', value: existente?.descricao || '', placeholder: 'Só fatos: o que o comunicado dizia, o que você fez e por quê' });
+  const calc = h('div', { class: 'muted', style: 'margin-top:10px' });
+  const alertaDif = h('div', {});
+
+  const montar = () => ({
+    motivo: motivo.value, batidas: Number(batidas.value),
+    inicio: batidas.value === '0' ? '' : inicio.value, fim: batidas.value === '0' ? '' : fim.value,
+    tratamento: trat.value,
+    apontamento: apIni.value && apFim.value ? { inicio: apIni.value, fim: apFim.value, tipo: apTipo.value.trim(), status: apStatus.value } : null
+  });
+  const preencherJornada = () => {
+    const j = data.value ? jornadaNormalDoDia(cfg, data.value).jornada : null;
+    if (j && !inicio.value) inicio.value = j[0];
+  };
+  const recalcular = () => {
+    blocoHoras.style.display = batidas.value === '0' ? 'none' : '';
+    const at = montar();
+    alertaDif.replaceChildren();
+    if (!data.value || (at.batidas && (!at.inicio || !at.fim))) { calc.textContent = 'Informe o expediente para ver o cálculo.'; return; }
+    const x = horasAtipico(cfg, data.value, at);
+    calc.textContent = x.contratualMin
+      ? `Jornada do dia: ${hhmm(x.contratualMin)}. Expediente: ${hhmm(x.expedienteMin)}. Não cumprida: ${hhmm(x.naoCumpridaMin)}. Débito no app: ${hhmm(x.debitoMin)}.`
+      : 'Este dia não tem jornada prevista: não há débito.';
+    const aviso = avisoDiferenca(x);
+    if (aviso) alertaDif.append(h('div', { class: 'tag alerta', style: 'margin-top:8px;white-space:normal;border-radius:14px;padding:10px 14px', text: aviso }));
+  };
+  [data, motivo, batidas, inicio, fim, trat, apIni, apFim].forEach(e => e.addEventListener('change', () => {
+    if (e === motivo && motivo.value === 'Dispensa do dia inteiro') batidas.value = '0';
+    recalcular();
+  }));
+
+  /* Orientações: as já salvas não podem ser apagadas nem reescritas; correção entra como nova orientação */
+  const salvas = at0.orientacoes || [], novas = [];
+  const listaOri = h('div', {});
+  const desenharOri = () => listaOri.replaceChildren(
+    ...[...salvas, ...novas].map(o => itemOrientacao(o, novas.includes(o) ? () => { novas.splice(novas.indexOf(o), 1); desenharOri(); } : null)));
+  const oQuem = h('input', { type: 'text', placeholder: 'Nome e função' });
+  const oData = h('input', { type: 'date', value: hoje(), max: hoje() });
+  const oHora = h('input', { type: 'time' });
+  const oCanal = h('select', {}, CANAIS_ORIENTACAO.map(c => h('option', { value: c, text: c })));
+  const oTexto = h('textarea', { rows: '3', placeholder: 'O que a pessoa orientou, com as palavras mais próximas possíveis' });
+  const oSeg = h('input', { type: 'checkbox' });
+  const incluirOri = () => {
+    erroSheet('');
+    if (!oQuem.value.trim() || !oTexto.value.trim() || !oData.value) { erroSheet('Na orientação, informe quem orientou, a data e o que foi dito.'); return false; }
+    novas.push({ quem: oQuem.value.trim(), data: oData.value, hora: oHora.value, canal: oCanal.value, texto: oTexto.value.trim(), seguida: oSeg.checked, registradoEm: new Date().toISOString() });
+    oQuem.value = ''; oTexto.value = ''; oHora.value = ''; oSeg.checked = false;
+    desenharOri();
+    return true;
+  };
+
+  const anexosNovos = [];
+  const listaAnx = h('div', {});
+  const desenharAnx = () => listaAnx.replaceChildren(
+    ...(existente?.anexos || []).map(a => h('div', { class: 'anexo-item' }, h('span', { text: `${CATEGORIAS_ANEXO[a.categoria] || 'Documento'}: ${a.nome}` }))),
+    ...anexosNovos.map(a => h('div', { class: 'anexo-item' }, h('span', { text: `${CATEGORIAS_ANEXO[a.categoria]}: ${a.nome}` }),
+      h('button', { class: 'btn sec auto', type: 'button', text: 'Tirar', onclick: () => { anexosNovos.splice(anexosNovos.indexOf(a), 1); desenharAnx(); } }))));
+  const botaoAnexo = ([categoria, rotulo]) => {
+    const inp = h('input', { type: 'file', multiple: true, accept: 'image/*,application/pdf', 'data-cat': categoria });
+    inp.addEventListener('change', () => {
+      for (const f of inp.files) {
+        if (f.size > LIMITE_ANEXO) { erroSheet(`"${f.name}" passa de 15 MB e não foi anexado.`); continue; }
+        anexosNovos.push({ nome: f.name, mime: f.type || 'application/octet-stream', blob: f, categoria, registradoEm: new Date().toISOString() });
+      }
+      inp.value = '';
+      desenharAnx();
+    });
+    return campo(rotulo, inp);
+  };
+
+  const gravar = async ev => {
+    const btn = ev.currentTarget;
+    erroSheet('');
+    if (!data.value) return erroSheet('Informe a data.');
+    const aberto = await checarMesAberto(data.value);
+    if (!aberto.ok) return erroSheet(aberto.msg);
+    const at = montar();
+    if (at.batidas && (!at.inicio || !at.fim || at.inicio >= at.fim)) return erroSheet('Informe o início e o fim do expediente do dia.');
+    const normal = jornadaNormalDoDia(cfg, data.value).jornada;
+    if (at.batidas && normal && (at.inicio < normal[0] || at.fim > normal[1])) return erroSheet(`O expediente precisa ficar dentro da jornada do dia (${normal[0]} às ${normal[1]}). Para um horário maior, use a exceção em Jornada e banco de horas.`);
+    if (!!apIni.value !== !!apFim.value || (at.apontamento && at.apontamento.inicio >= at.apontamento.fim)) return erroSheet('No apontamento, informe hora inicial e final válidas.');
+    if (at.tratamento === 'apontado' && !at.apontamento) return erroSheet('Para debitar o mesmo que foi apontado, preencha o apontamento.');
+    if ((oQuem.value.trim() || oTexto.value.trim()) && !incluirOri()) return;
+    const noDia = (await listarStore('lancamentos')).filter(l => l.data === data.value && l.id !== id);
+    if (noDia.some(l => l.atipico)) return erroSheet('Já existe um registro de dia atípico nesta data. Abra e complete o existente.');
+    if (noDia.some(l => l.minutosCompensados > 0) && at.tratamento !== 'abonado') return erroSheet('Já há uma compensação de banco lançada neste dia. Exclua-a antes, para não descontar duas vezes.');
+    btn.disabled = true;
+    try {
+      for (const a of anexosNovos) a.sha = await shaBlob(a.blob);
+      if (!(await pedido(store('justificativas').get('just-atipico')))) await salvar('justificativas', { id: 'just-atipico', nome: 'Dia atípico', padrao: true });
+      const l = {
+        id: id || gerarId('atip'), data: data.value, justificativaId: 'just-atipico', descricao: relato.value.trim(), minutosCompensados: 0,
+        criadoEm: existente?.criadoEm || new Date().toISOString(),
+        anexos: [...(existente?.anexos || []), ...anexosNovos],
+        atipico: { ...at, orientacoes: [...salvas, ...novas], situacao: at0.situacao || 'aberta', desfecho: at0.desfecho || '' }
+      };
+      await gravarAtipico(l, existente);
+      await abrirAtipico(l.id);
+    } catch (e) { btn.disabled = false; erroSheet(String(e.message || e)); }
+  };
+
+  abrirSheet(existente ? `Completar dia atípico · ${fmtDataBR(existente.data)}` : 'Registrar dia atípico', h('div', {},
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('relogio'), 'O que a empresa definiu'),
+      campo('Data', data), campo('Motivo', motivo), campo('Batidas esperadas', batidas), blocoHoras,
+      campo('Débito no banco de horas', trat), calc),
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('documento'), 'O que você apontou no sistema'),
+      h('div', { class: 'at-duas' }, campo('Hora inicial', apIni), campo('Hora final', apFim)),
+      campo('Tipo', apTipo), campo('Status', apStatus), alertaDif),
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('chat'), 'Orientações recebidas'),
+      h('div', { class: 'muted', text: 'Registre cada pessoa separadamente. Depois de salva, a orientação não pode ser apagada nem alterada, só complementada.' }),
+      listaOri,
+      campo('Quem orientou', oQuem), h('div', { class: 'at-duas' }, campo('Data', oData), campo('Hora', oHora)),
+      campo('Como', oCanal), campo('O que foi dito', oTexto),
+      h('label', { class: 'switch-linha' }, h('strong', { text: 'Foi esta que eu segui' }), oSeg),
+      h('button', { class: 'btn sec', type: 'button', text: 'Incluir orientação', onclick: incluirOri })),
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('clipe'), 'Documentos'),
+      ...Object.entries(CATEGORIAS_ANEXO).map(botaoAnexo), listaAnx),
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('editar'), 'Relato'), campo('O que aconteceu', relato)),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: gravar }, icone('disquete'), h('span', { text: 'Salvar registro' })))), 'balanca');
+  preencherJornada(); recalcular(); desenharOri(); desenharAnx();
+}
+
+async function gravarAtipico(l, anterior) {
+  await salvar('lancamentos', l);
+  await anotarAtipicoNoLivro(l);
+  const at = l.atipico, a0 = anterior?.atipico;
+  const mud = a0 ? [
+    a0.motivo !== at.motivo && `motivo: ${a0.motivo} → ${at.motivo}`,
+    resumoExpediente(a0) !== resumoExpediente(at) && `expediente: ${resumoExpediente(a0)} → ${resumoExpediente(at)}`,
+    a0.tratamento !== at.tratamento && `débito: ${TRATAMENTOS_ATIPICO[a0.tratamento]} → ${TRATAMENTOS_ATIPICO[at.tratamento]}`,
+    estavel(a0.apontamento) !== estavel(at.apontamento) && `apontamento: ${textoApontamento(a0.apontamento)} → ${textoApontamento(at.apontamento)}`,
+    at.orientacoes.length > a0.orientacoes.length && `${at.orientacoes.length - a0.orientacoes.length} orientação(ões) incluída(s)`,
+    l.anexos.length > anterior.anexos.length && `${l.anexos.length - anterior.anexos.length} documento(s) incluído(s)`,
+    anterior.descricao !== l.descricao && `relato alterado (antes: "${anterior.descricao}")`,
+    a0.situacao !== at.situacao && `situação: ${at.situacao === 'resolvida' ? 'encerrado' : 'reaberto'}${at.desfecho ? ' · ' + at.desfecho : ''}`
+  ].filter(Boolean).join('; ') || 'sem mudança de conteúdo' : `${at.motivo} · ${resumoExpediente(at)}`;
+  await auditar(anterior ? 'editou' : 'criou', 'dia-atipico', l.id, `${formatarData(l.data)} · ${mud}`);
+  avisarOutrasAbas();
+  await atualizarTelaAtual();
+}
+const atualizarTelaAtual = async () => { await (TELAS[document.body.dataset.tela] || renderInicio)(); };
+const textoApontamento = ap => ap ? `${ap.inicio} às ${ap.fim}${ap.tipo ? ' · ' + ap.tipo : ''} · ${ap.status}` : 'não informado';
+const itemOrientacao = (o, tirar) => h('div', { class: 'at-orient' + (o.seguida ? ' seguida' : '') },
+  h('strong', { text: o.quem }),
+  h('div', { class: 'muted', text: `${quandoOrientacao(o)} · ${o.canal}${o.seguida ? ' · orientação seguida' : ''}` }),
+  h('p', { text: o.texto }),
+  h('div', { class: 'muted', text: `Anotado em ${dataHoraBR(o.registradoEm)}` }),
+  tirar ? h('button', { class: 'btn sec auto', type: 'button', text: 'Tirar', onclick: tirar }) : null);
+
+async function abrirAtipico(id) {
+  const l = await pedido(store('lancamentos').get(id));
+  if (!l?.atipico) return;
+  const cfg = await obterConfig();
+  const bd = (await batidasDoDia(l.data)).sort((a, b) => (a.hora < b.hora ? -1 : 1));
+  const at = l.atipico, x = horasAtipico(cfg, l.data, at), r = calcularDia(bd, cfg, l.data);
+  const hist = (await historico(l.id)).sort((a, b) => (a.em < b.em ? -1 : 1));
+  const linha = (a, b) => h('div', { class: 'proj-linha' }, h('span', { text: a }), h('b', { text: b }));
+  const aviso = avisoDiferenca(x);
+  const desfecho = h('textarea', { rows: '2', value: at.desfecho || '', placeholder: 'Ex.: solicitação aprovada, débito de 4h30' });
+  const mudarSituacao = async situacao => {
+    erroSheet('');
+    const aberto = await checarMesAberto(l.data);
+    if (!aberto.ok) return erroSheet(aberto.msg);
+    if (situacao === 'resolvida' && !desfecho.value.trim()) return erroSheet('Descreva o desfecho antes de encerrar.');
+    await gravarAtipico({ ...l, atipico: { ...at, situacao, desfecho: desfecho.value.trim() } }, l);
+    await abrirAtipico(id);
+  };
+  const excluir = async () => {
+    const aberto = await checarMesAberto(l.data);
+    if (!aberto.ok) return erroSheet(aberto.msg);
+    if (!confirm('Excluir este registro, as orientações e os documentos? O dia volta a exigir as 4 batidas. A exclusão fica anotada no histórico.')) return;
+    await remover('lancamentos', l.id);
+    await anexarAoLivro({ acao: 'atipico-excluiu', batidaId: l.id });
+    await auditar('excluiu', 'dia-atipico', l.id, `${at.motivo} · ${formatarData(l.data)}`);
+    fecharSheet();
+    await atualizarTelaAtual();
+  };
+  const checks = checklistAtipico(l, bd);
+  abrirSheet(`Dia atípico · ${fmtDataBR(l.data)}`, h('div', {},
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('relogio'), at.motivo),
+      linha('Situação', at.situacao === 'resolvida' ? 'Encerrado' : 'Aguardando desfecho'),
+      linha('Expediente', resumoExpediente(at)),
+      linha('Batidas feitas', bd.length ? bd.map(b => hm(b.hora)).join(', ') : 'nenhuma'),
+      linha('Jornada não cumprida', hhmm(x.naoCumpridaMin)),
+      linha('Apontado na empresa', at.apontamento ? hhmm(x.apontadoMin) : 'não informado'),
+      linha('Débito no app', r.completo ? hhmm(r.debito) : `${hhmm(x.debitoMin)} (após a última batida)`),
+      at.apontamento ? h('div', { class: 'muted', text: `Apontamento: ${textoApontamento(at.apontamento)}` }) : null,
+      aviso ? h('div', { class: 'tag alerta', style: 'margin-top:8px;white-space:normal;border-radius:14px;padding:10px 14px', text: aviso }) : null),
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('confere'), `Força do registro: ${checks.filter(c => c.ok).length} de ${checks.length}`),
+      checks.map(c => h('div', { class: 'at-check ' + (c.ok ? 'ok' : 'falta') }, h('b', { text: c.ok ? '✓' : '○' }), h('span', { text: c.txt })))),
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('chat'), 'Orientações recebidas'),
+      at.orientacoes.length ? at.orientacoes.map(o => itemOrientacao(o)) : h('div', { class: 'muted', text: 'Nenhuma orientação registrada.' })),
+    l.descricao ? h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('editar'), 'Relato'), h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere', text: l.descricao })) : null,
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('clipe'), 'Documentos'),
+      l.anexos.length ? l.anexos.map(a => h('div', {},
+        a.mime.startsWith('image/') ? h('img', { class: 'previa', src: urlSheet(a.blob), alt: a.nome }) : null,
+        h('div', { class: 'anexo-item' }, h('span', { text: `${CATEGORIAS_ANEXO[a.categoria] || 'Documento'}: ${a.nome}` }), h('a', { href: urlSheet(a.blob), download: a.nome, text: 'abrir' })))) : h('div', { class: 'muted', text: 'Nenhum documento.' })),
+    h('div', { class: 'at-acoes' },
+      h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: () => abrirFormAtipico(l.id) }, icone('mais'), h('span', { text: 'Completar registro' })),
+      h('button', { class: 'btn prim ico-btn', type: 'button', onclick: async ev => {
+        const b = ev.currentTarget; b.disabled = true; erroSheet('');
+        try { const doc = await gerarRelatoAtipico(l.id); await baixar(doc.nome, doc.blob, 'application/pdf'); await auditar('exportou', 'dia-atipico', l.id, doc.nome); }
+        catch (e) { erroSheet('Não foi possível gerar o PDF: ' + (e.message || e)); }
+        b.disabled = false;
+      } }, icone('pdf'), h('span', { text: 'Baixar relato em PDF' }))),
+    h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('cadeado'), 'Desfecho'),
+      at.situacao === 'resolvida' ? h('p', { text: at.desfecho }) : campo('Como terminou', desfecho),
+      h('button', { class: 'btn sec', type: 'button', text: at.situacao === 'resolvida' ? 'Reabrir' : 'Encerrar com este desfecho', onclick: () => mudarSituacao(at.situacao === 'resolvida' ? 'aberta' : 'resolvida') })),
+    h('details', { class: 'sec-card' }, h('summary', { text: `Histórico (${hist.length})` }),
+      hist.map(e => h('div', { class: 'muted', style: 'margin-top:6px;overflow-wrap:anywhere', text: `${dataHoraBR(e.em)} · ${e.acao}: ${e.detalhes}` }))),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn perigo ico-btn', type: 'button', onclick: excluir }, icone('lixeira'), h('span', { text: 'Excluir registro' })))), 'balanca');
+}
+
+/* Relato em PDF: página única com fatos, orientações, documentos e código de integridade */
+const quebrarLinhas = (ctx, texto, maxW) => String(texto).split('\n').flatMap(par => {
+  const out = []; let atual = '';
+  for (let p of par.split(/\s+/)) {
+    while (ctx.measureText(p).width > maxW) { let n = p.length; while (n > 1 && ctx.measureText(p.slice(0, n)).width > maxW) n--; if (atual) { out.push(atual); atual = ''; } out.push(p.slice(0, n)); p = p.slice(n); }
+    const t = atual ? atual + ' ' + p : p;
+    if (ctx.measureText(t).width > maxW) { out.push(atual); atual = p; } else atual = t;
+  }
+  out.push(atual);
+  return out;
+});
+const pintarRelatoAtipico = (ctx, d, imagens) => {
+  const W = 1080, P = 64, IW = W - 2 * P;
+  let y = 0;
+  const escrever = (t, { tam = 26, peso = 400, cor = '#0f172a', x = P, larg = IW, alt = 1.42 } = {}) => {
+    ctx.font = `${peso} ${tam}px ${FONTE_CARTAO}`; ctx.fillStyle = cor;
+    for (const l of quebrarLinhas(ctx, t, larg)) { y += tam * alt; ctx.fillText(l, x, y); }
+  };
+  const secao = t => { y += 44; escrever(t, { tam: 32, peso: 800, cor: '#1d4ed8' }); y += 12; ctx.fillStyle = '#cbd5e1'; ctx.fillRect(P, y, IW, 2); y += 6; };
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, 20000);
+  ctx.fillStyle = '#0b1f5c'; ctx.fillRect(0, 0, W, 170); ctx.fillStyle = '#fbbf24'; ctx.fillRect(0, 164, W, 6);
+  y = 28; escrever('Registro de dia atípico', { tam: 48, peso: 800, cor: '#ffffff' }); escrever(d.dataExtenso, { tam: 28, peso: 600, cor: '#fbbf24' });
+  y = 176;
+  secao('Resumo');
+  d.resumo.forEach(([a, b]) => {
+    const y0 = y; escrever(a, { cor: '#475569', larg: 340 }); const ya = y;
+    y = y0; escrever(b, { peso: 700, x: P + 360, larg: IW - 360 }); y = Math.max(y, ya) + 4;
+  });
+  if (d.aviso) { y += 14; escrever(d.aviso, { peso: 700, cor: '#92400e' }); }
+  secao('Orientações recebidas');
+  if (!d.orientacoes.length) escrever('Nenhuma orientação registrada.', { cor: '#475569' });
+  d.orientacoes.forEach(o => {
+    y += 16; const y0 = y + 6;
+    escrever(o.quem + (o.seguida ? ' (orientação seguida)' : ''), { peso: 800, x: P + 24, larg: IW - 24 });
+    escrever(`${quandoOrientacao(o)} · ${o.canal} · anotado em ${dataHoraBR(o.registradoEm)}`, { tam: 22, cor: '#475569', x: P + 24, larg: IW - 24 });
+    escrever(o.texto, { x: P + 24, larg: IW - 24 });
+    ctx.fillStyle = o.seguida ? '#16a34a' : '#94a3b8'; ctx.fillRect(P, y0, 6, y - y0 + 8);
+  });
+  if (d.relato) { secao('Relato'); escrever(d.relato); }
+  if (d.desfecho) { secao('Desfecho'); escrever(d.desfecho); }
+  secao('Documentos anexados');
+  if (!d.anexos.length) escrever('Nenhum documento.', { cor: '#475569' });
+  d.anexos.forEach((a, i) => {
+    y += 12; escrever(`${i + 1}. ${CATEGORIAS_ANEXO[a.categoria] || 'Documento'}: ${a.nome}`, { peso: 700 });
+    escrever(`Anexado em ${a.registradoEm ? dataHoraBR(a.registradoEm) : '-'} · SHA-256 ${a.sha || 'indisponível'}`, { tam: 18, cor: '#475569' });
+    const im = imagens[i];
+    if (im) { const k = Math.min(IW / im.width, 900 / im.height); y += 14; ctx.drawImage(im, P, y, im.width * k, im.height * k); ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.strokeRect(P, y, im.width * k, im.height * k); y += im.height * k + 10; }
+  });
+  secao('Rastreabilidade');
+  d.rastro.forEach(t => escrever(t, { tam: 20, cor: '#475569' }));
+  y += 40;
+  return Math.ceil(y);
+};
+async function gerarRelatoAtipico(id) {
+  const l = await pedido(store('lancamentos').get(id));
+  const cfg = await obterConfig();
+  const bd = (await batidasDoDia(l.data)).sort((a, b) => (a.hora < b.hora ? -1 : 1));
+  const at = l.atipico, x = horasAtipico(cfg, l.data, at), r = calcularDia(bd, cfg, l.data);
+  const n = jornadaNormalDoDia(cfg, l.data);
+  const livro = await entradaAtipicoNoLivro(id);
+  const imagens = [];
+  for (const a of l.anexos) imagens.push(a.mime.startsWith('image/') ? await createImageBitmap(a.blob).catch(() => null) : null);
+  const d = {
+    dataExtenso: capInicio(new Date(l.data + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })),
+    resumo: [
+      ['Motivo', at.motivo],
+      ['Situação', at.situacao === 'resolvida' ? 'Encerrado' : 'Aguardando desfecho'],
+      ['Jornada contratual', n.jornada ? `${n.jornada[0]} às ${n.jornada[1]}, intervalo de ${n.intervaloMin} min (${hhmm(x.contratualMin)})` : 'sem jornada prevista'],
+      ['Expediente do dia', resumoExpediente(at)],
+      ['Batidas feitas', bd.length ? bd.map(b => `${nomeTipo(b.tipo)} ${hm(b.hora)}${b.origem === 'camera' ? ' (foto)' : ` (${b.origem})`}`).join(', ') : 'nenhuma'],
+      ['Horas trabalhadas', r.completo ? hhmm(r.trabalhadoMin) : 'dia ainda não concluído'],
+      ['Jornada não cumprida', hhmm(x.naoCumpridaMin)],
+      ['Apontamento na empresa', at.apontamento ? `${textoApontamento(at.apontamento)} (${hhmm(x.apontadoMin)})` : 'não informado']
+    ],
+    aviso: avisoDiferenca(x), orientacoes: at.orientacoes, relato: l.descricao, desfecho: at.desfecho, anexos: l.anexos,
+    rastro: [
+      `Registro criado em ${dataHoraBR(l.criadoEm)}. Última gravação em ${dataHoraBR(l.atualizadoEm || l.criadoEm)}. Datas do relógio do aparelho.`,
+      livro ? `Livro encadeado, entrada nº ${livro.seq}, ${dataHoraBR(livro.em)}. Hash da entrada: ${livro.hash}` : 'Sem entrada no livro encadeado.',
+      `Hash deste registro: ${await shaAtipico(l)}`,
+      `Anotação pessoal do trabalhador, gerada em ${dataHoraBR(new Date().toISOString())} (app v${VERSAO_APP}). Não substitui o controle de ponto da empresa.`
+    ]
+  };
+  const medidor = document.createElement('canvas'); medidor.width = 1080; medidor.height = 10;
+  const altura = Math.min(16000, pintarRelatoAtipico(medidor.getContext('2d'), d, imagens));
+  const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = altura;
+  pintarRelatoAtipico(canvas.getContext('2d'), d, imagens);
+  const jpeg = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.9));
+  return { blob: new Blob([gerarPdfJpeg(new Uint8Array(await jpeg.arrayBuffer()), canvas.width, canvas.height)], { type: 'application/pdf' }), nome: `dia-atipico-${l.data}.pdf`, canvas };
+}
+
 async function abrirLancamento(id) {
   const l = await pedido(store('lancamentos').get(id));
   if (!l) return;
+  if (l.atipico) return abrirAtipico(id);
   const jn = await nomeJust(l.justificativaId);
   const excluir = async () => {
     const aberto = await checarMesAberto(l.data);
@@ -3436,6 +3904,7 @@ const blobParaDataURL = blob => new Promise((res, rej) => {
   r.onerror = () => rej(r.error);
   r.readAsDataURL(blob);
 });
+const anexoDoBackup = ({ dados, ...meta }) => ({ ...meta, blob: dataUrlParaBlob(dados) });
 const dataUrlParaBlob = url => {
   const mime = url.slice(5, url.indexOf(';'));
   const bin = atob(url.slice(url.indexOf(',') + 1));
@@ -3519,7 +3988,7 @@ async function montarBackup() {
   const lancamentos = [];
   for (const l of await listarStore('lancamentos')) {
     const anexos = [];
-    for (const a of l.anexos) anexos.push({ nome: a.nome, mime: a.mime, dados: await blobParaDataURL(a.blob) });
+    for (const a of l.anexos) { const { blob, ...meta } = a; anexos.push({ ...meta, dados: await blobParaDataURL(blob) }); }
     lancamentos.push({ ...l, anexos });
   }
   const dados = {
@@ -3564,7 +4033,7 @@ async function importarBackup(arquivo) {
   const batidas = d.batidas.map(b => ({ ...b, foto: b.foto ? dataUrlParaBlob(b.foto) : null }));
   const lancs = d.lancamentos.map(l => ({
     ...l,
-    anexos: l.anexos.map(a => ({ nome: a.nome, mime: a.mime, blob: dataUrlParaBlob(a.dados) }))
+    anexos: l.anexos.map(anexoDoBackup)
   }));
   await criarCopia('antes de importar backup');
   const nomes = ['batidas', 'fotos', 'justificativas', 'lancamentos', 'auditoria', 'config'];
@@ -3625,7 +4094,8 @@ function construirRelatorio(rel) {
       tile(`${p.diasCompletos}/${p.diasPrevistos}`, 'Dias completos / previstos'),
       tile(String(p.atestados), 'Atestados'),
       tile(String(p.declaracoes), 'Declarações de horas'),
-      tile(String(p.faltas), 'Faltas e ausências')),
+      tile(String(p.faltas), 'Faltas e ausências'),
+      p.atipicos ? tile(String(p.atipicos), 'Dias atípicos registrados') : null),
     h('h3', { text: 'Batidas por dia' }),
     h('div', { class: 'tabela-wrap' }, h('table', {},
       h('thead', {}, cab(['Data', 'Entrada', 'Saída int.', 'Retorno', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas', 'Débito'])),
@@ -3791,6 +4261,10 @@ async function abrirPacoteProva() {
     add('lancamentos.json', JSON.stringify(lancs, null, 1));
     add('justificativas.json', JSON.stringify(just, null, 1));
     add('configuracao-jornada.json', JSON.stringify(semExcecoesAuto(cfg), null, 1));
+    for (const l of (await listarStore('lancamentos')).filter(x => emPeriodo(x.data))) {
+      for (const [i, a] of l.anexos.entries()) arquivos.push({ nome: `anexos/${l.data}_${l.atipico ? 'dia-atipico' : 'lancamento'}_${i + 1}_${a.nome.normalize('NFD').replace(/[^\w.-]+/g, '_')}`, dados: new Uint8Array(await a.blob.arrayBuffer()) });
+      if (l.atipico) { const doc = await gerarRelatoAtipico(l.id); arquivos.push({ nome: `dias-atipicos/${doc.nome}`, dados: new Uint8Array(await doc.blob.arrayBuffer()) }); }
+    }
     let fotos = 0;
     if (comFotos.checked) {
       for (const b of batidas.filter(x => x.temFoto)) {
@@ -3920,7 +4394,7 @@ async function mesclarBackup(arquivo) {
     for (const b of pB.novas) if (await gravaBatida(b)) gravadas++;
     for (const l of pL.novas) {
       if (!(await checarMesAberto(l.data)).ok) { puladas++; continue; }
-      await salvar('lancamentos', { ...l, anexos: l.anexos.map(a => ({ nome: a.nome, mime: a.mime, blob: dataUrlParaBlob(a.dados) })) });
+      await salvar('lancamentos', { ...l, anexos: l.anexos.map(anexoDoBackup) });
       lancs++;
     }
     for (const [i, c] of todosConf.entries()) {
@@ -3932,9 +4406,13 @@ async function mesclarBackup(arquivo) {
         if (await gravaBatida(c.importada)) atualizadas++;
       } else {
         if (!(await checarMesAberto(c.importada.data)).ok) { puladas++; continue; }
-        await salvar('lancamentos', { ...c.importada, anexos: c.importada.anexos.map(a => ({ nome: a.nome, mime: a.mime, blob: dataUrlParaBlob(a.dados) })) });
+        await salvar('lancamentos', { ...c.importada, anexos: c.importada.anexos.map(anexoDoBackup) });
         atualizadas++;
       }
+    }
+    for (const l of (await listarStore('lancamentos')).filter(x => x.atipico)) {
+      const e = await entradaAtipicoNoLivro(l.id);
+      if (!e || e.dados.sha !== (await shaAtipico(l))) await anotarAtipicoNoLivro(l);
     }
     await auditar('mesclou', 'backup', 'sistema', `${gravadas} batidas novas, ${lancs} lançamentos novos, ${atualizadas} conflitos resolvidos pelo arquivo, ${puladas} puladas`);
     fecharSheet();
@@ -4274,7 +4752,7 @@ async function verificarLembretes() {
     const cfg = await obterConfig();
     if (!cfg?.lembretes?.ativos) return;
     const dia = hoje();
-    if ((await listarStore('lancamentos')).some(l => l.data === dia)) return;
+    if ((await listarStore('lancamentos')).some(l => l.data === dia && !l.atipico)) return;
     const pendentes = lembretesPendentes(cfg, await batidasDoDia(dia), dia, minutos(agoraHora()));
     const jaAvisados = cfg.avisos?.dia === dia ? cfg.avisos.tipos : [];
     const novos = pendentes.filter(p => !jaAvisados.includes(p.tipo));
@@ -4798,7 +5276,7 @@ async function verificarAlarmeRetorno() {
     if (!cfg?.alarmeRetorno) return;
     const dia = hoje();
     const batidas = await batidasDoDia(dia);
-    const temLancamento = (await listarStore('lancamentos')).some(l => l.data === dia);
+    const temLancamento = (await listarStore('lancamentos')).some(l => l.data === dia && l.atipico?.batidas !== 4);
     const jaTocou = cfg.alarmeRetornoDia?.dia === dia && cfg.alarmeRetornoDia.tocou;
     const intervaloMin = jornadaDoDia(cfg, dia).intervaloMin;
     if (!deveAlarmarRetorno(batidas, intervaloMin, minutos(agoraHora()), jaTocou, temLancamento)) return;
@@ -4817,7 +5295,8 @@ function cartaoLancamento(l, justs) {
     h('div', { class: 'thumb lanc' }, icone('lancamento'), h('span', { text: 'Lançamento' })),
     h('div', { class: 'info' },
       h('div', { class: 'hora', text: justs[l.justificativaId] || 'Lançamento' }),
-      l.descricao ? h('div', { class: 'linha2', text: l.descricao }) : null,
+      l.atipico ? h('div', { class: 'linha2', text: `${l.atipico.motivo} · ${resumoExpediente(l.atipico)}` }) : null,
+      l.descricao && !l.atipico ? h('div', { class: 'linha2', text: l.descricao }) : null,
       h('div', { class: 'linha2', text: `${l.anexos.length} anexo(s)` })));
 }
 
@@ -4870,7 +5349,8 @@ async function renderCalendario() {
     h('div', { class: 'legenda' }, h('div', { class: 'legenda-in' },
       h('span', {}, h('span', { class: 'dot completa' }), 'Completa'),
       h('span', {}, h('span', { class: 'dot pendencia' }), 'Pendência'),
-      h('span', {}, h('span', { class: 'dot lancamento' }), 'Lançamento'))),
+      h('span', {}, h('span', { class: 'dot lancamento' }), 'Lanç.'),
+      h('span', {}, h('span', { class: 'dot atipico' }), 'Atípico'))),
     h('div', { class: 'cal-grid' }, ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => h('div', { class: 'cal-sem', text: x }))),
     h('div', { class: 'cal-grid' }, cel));
 }
@@ -4892,7 +5372,8 @@ async function abrirDiaCalendario(d) {
             b.posto ? h('div', { class: 'linha2', text: `Posto: ${b.posto}` }) : null,
             motivoDe(b) ? h('div', { class: 'linha2', text: `Motivo: ${motivoDe(b)}` }) : null,
             (b.pendenteMotivo || b.pendenteMotivoEntrada) ? h('div', { class: 'linha2', text: 'Motivo pendente' }) : null)))
-      : h('div', { class: 'muted', text: 'Sem batidas neste dia.' }));
+      : h('div', { class: 'muted', text: 'Sem batidas neste dia.' }),
+    lc.some(l => l.atipico) ? null : h('button', { class: 'btn sec ico-btn', type: 'button', style: 'margin-top:12px', onclick: () => abrirFormAtipico(null, d) }, icone('balanca'), h('span', { text: 'Registrar dia atípico' })));
   abrirSheet(formatarData(d), corpo, 'calendario');
 }
 
@@ -4954,6 +5435,7 @@ document.getElementById('camera').addEventListener('change', async e => {
   document.getElementById('btnBater').addEventListener('click', baterCamera);
   document.getElementById('btnManual').addEventListener('click', abrirManual);
   document.getElementById('btnNovoLanc').addEventListener('click', abrirNovoLancamento);
+  document.getElementById('btnNovoAtipico').addEventListener('click', () => abrirFormAtipico());
   document.getElementById('camCapturar').addEventListener('click', capturarFoto);
   document.getElementById('camFlash').addEventListener('click', ciclarFlash);
   document.getElementById('btnFaltante').addEventListener('click', abrirFaltante);
