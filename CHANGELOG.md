@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.8.0 — 2026-12-24
+
+Viagens: escolher à mão entre as viagens salvas na Garagem, com replay antes de incluir. Textos se ajustam quando o celular amplia a fonte. Backup direto ao Drive ou OneDrive pela tela de compartilhar (arquivo .txt), sem salvar no aparelho.
+
 ## v2.7.0 — 2026-12-24
 
 Viagens casa e terminal lidas da Garagem da Família: ida e volta junto das batidas, tela Viagens e replay com mapa fixo guardado no aparelho, sem servidor externo. A atualização do app não apaga mais o cache dos outros aplicativos.
