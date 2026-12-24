@@ -2366,7 +2366,7 @@ async function renderInicio() {
     lembrar ? h('div', { class: 'card' },
       h('strong', { text: 'Faça um backup' }),
       h('div', { class: 'muted', text: cfg.ultimoBackupDia ? `Último backup: ${formatarData(cfg.ultimoBackupDia)}` : 'Nenhum backup feito ainda.' }),
-      h('button', { class: 'btn prim', text: 'Exportar backup', onclick: exportarBackup })) : null
+      h('button', { class: 'btn prim', text: 'Fazer backup', onclick: abrirEnvioBackup })) : null
   ].filter(Boolean));
 
   const est = await estadoBanco(cfg);
@@ -4179,6 +4179,53 @@ async function exportarBackup() {
   return true;
 }
 
+/* Backup direto para o Drive, OneDrive ou e-mail, pela folha de compartilhar do celular.
+   Sai como .txt porque o navegador recusa compartilhar .json; o conteúdo é o mesmo.
+   O arquivo é preparado antes e o envio nasce de um toque, que é o que o navegador exige. */
+const LIMITE_COMPARTILHAR = 50 * 1024 * 1024;
+async function abrirEnvioBackup() {
+  mostrarErro('');
+  abrirSheet('Fazer backup', h('div', { class: 'sec-card' }, h('p', { text: 'Preparando o arquivo…' })), 'nuvem');
+  let pronto;
+  try { pronto = await montarBackup(); } catch { return erroSheet('Não foi possível montar o backup.'); }
+  const { texto, resumo } = pronto;
+  const nome = `ponto-backup-${hoje()}.txt`;
+  const arq = new File([texto], nome, { type: 'text/plain' });
+  const pode = !!navigator.share && !!navigator.canShare?.({ files: [arq] });
+  const mb = String(Math.max(0.1, Math.round(arq.size / 104857.6) / 10)).replace('.', ',');
+  const concluir = async como => {
+    const atual = await obterConfig();
+    await salvar('config', { ...atual, ultimoBackupDia: hoje() });
+    await auditar('exportou', 'backup', 'sistema', `${como}: ${resumo}`);
+    await renderInicio();
+  };
+  const enviar = async automatico => {
+    erroSheet('');
+    try { await navigator.share({ files: [arq], title: nome }); }
+    catch (err) {
+      if (err?.name !== 'AbortError' && !automatico) erroSheet('O celular não aceitou o compartilhamento. Use "Salvar no aparelho".');
+      return;
+    }
+    await concluir('compartilhado');
+    fecharSheet();
+  };
+  const salvarAqui = async () => {
+    erroSheet('');
+    if (!await baixar(nome, texto, 'text/plain')) return;
+    await concluir('salvo no aparelho');
+    fecharSheet();
+  };
+  abrirSheet('Fazer backup', h('div', { class: 'sec-card' },
+    h('p', { text: `Arquivo pronto: ${nome} (${mb} MB).` }),
+    pode ? h('div', { class: 'muted', text: 'Toque em enviar e escolha Drive, OneDrive ou outro app. Depois confira se o arquivo apareceu lá. Ele leva fotos e anexos, sem senha.' })
+      : h('div', { class: 'muted', text: 'Este navegador não compartilha arquivos. Salve no aparelho.' }),
+    arq.size > LIMITE_COMPARTILHAR ? h('div', { class: 'muted', text: 'O arquivo é grande e o celular pode recusar o envio. Se recusar, salve no aparelho.' }) : null,
+    h('div', { class: 'at-acoes' },
+      pode ? h('button', { class: 'btn prim', type: 'button', text: 'Enviar ao Drive / OneDrive', onclick: () => enviar(false) }) : null,
+      h('button', { class: 'btn sec', type: 'button', text: 'Salvar no aparelho', onclick: salvarAqui }))), 'nuvem');
+  if (pode) await enviar(true);
+}
+
 async function importarBackup(arquivo) {
   const v = await validarBackup(await arquivo.text());
   if (!v.ok) { erroSheet(v.msg); return; }
@@ -4313,13 +4360,13 @@ async function abrirRelatorios() {
     const bytes = gerarXlsx([planilhaResumo(ano, resumos), ...abas]);
     await baixar(`ponto-${ano}.xlsx`, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   };
-  const arq = h('input', { type: 'file', accept: '.json,application/json' });
+  const arq = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain' });
   arq.addEventListener('change', async () => {
     const f = arq.files[0];
     arq.value = '';
     if (f) await importarBackup(f);
   });
-  const arqMescla = h('input', { type: 'file', accept: '.json,application/json' });
+  const arqMescla = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain' });
   arqMescla.addEventListener('change', async () => {
     const f = arqMescla.files[0];
     arqMescla.value = '';
@@ -4346,9 +4393,9 @@ async function abrirRelatorios() {
       h('h3', { class: 'sec-h' }, icone('nuvem'), 'Backup'),
       h('div', { class: 'muted', text: 'Seus dados ficam somente neste aparelho. Nenhuma informação é enviada para servidores.' }),
       h('div', { class: 'muted', style: 'margin-top:6px', text: 'O backup inclui batidas, fotos, lançamentos, anexos, justificativas, configuração e histórico. A importação substitui os dados atuais.' }),
-      h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: exportarBackup }, icone('nuvem'), h('span', { text: 'Exportar backup (json)' })),
-      campo('Importar backup (json) — substitui tudo', arq),
-      campo('Mesclar backup de outro aparelho (json) — acrescenta sem apagar', arqMescla)),
+      h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: abrirEnvioBackup }, icone('nuvem'), h('span', { text: 'Fazer backup (Drive, OneDrive…)' })),
+      campo('Importar backup — substitui tudo', arq),
+      campo('Mesclar backup de outro aparelho — acrescenta sem apagar', arqMescla)),
     blocoExterno,
     blocoIntegridade(),
     h('div', { class: 'sec-card' },
@@ -4863,19 +4910,6 @@ async function blocoCopiaExterna(cfg) {
     await copiaExternaDiaria(true);
     await reabrir();
   };
-  const compartilhar = async () => {
-    erroSheet('');
-    const { cfg: c, texto, resumo } = await montarBackup();
-    const arq = new File([texto], `ponto-backup-${hoje()}.json`, { type: 'application/json' });
-    if (!navigator.canShare?.({ files: [arq] })) return erroSheet('Este navegador não compartilha arquivos. Use "Exportar backup (json)".');
-    try { await navigator.share({ files: [arq], title: arq.name }); } catch (err) {
-      if (err?.name === 'AbortError') return;
-      return erroSheet('Não foi possível compartilhar: ' + (err?.message || err));
-    }
-    await salvar('config', { ...c, ultimoBackupDia: hoje() });
-    await auditar('exportou', 'backup', 'sistema', `compartilhado: ${resumo}`);
-    await renderInicio();
-  };
   const protegerArm = async () => { try { await navigator.storage.persist(); } catch { /* sem suporte */ } await reabrir(); };
   const podeCompartilhar = typeof navigator.canShare === 'function' && typeof navigator.share === 'function';
   return h('div', { class: 'sec-card' },
@@ -4890,7 +4924,7 @@ async function blocoCopiaExterna(cfg) {
     pastaOk && ce.ativa ? h('button', { class: 'btn sec ico-btn', type: 'button', onclick: agora }, icone('nuvem'), h('span', { text: 'Copiar agora' })) : null,
     pastaOk && ce.ativa ? h('button', { class: 'btn sec ico-btn', type: 'button', onclick: parar }, icone('lixeira'), h('span', { text: 'Parar cópia em pasta' })) : null,
     !pastaOk ? h('div', { class: 'muted', style: 'margin-top:8px', text: 'Este navegador não grava em pasta sozinho. No celular, use o compartilhamento para enviar o arquivo ao Drive ou ao e-mail.' }) : null,
-    podeCompartilhar ? h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: compartilhar }, icone('nuvem'), h('span', { text: 'Compartilhar cópia (Drive, e-mail…)' })) : null);
+    podeCompartilhar ? h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: abrirEnvioBackup }, icone('nuvem'), h('span', { text: 'Compartilhar cópia (Drive, e-mail…)' })) : null);
 }
 
 /* ---------- Lembretes de batida (RF14) ---------- */
