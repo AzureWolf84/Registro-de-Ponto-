@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.11.0 — 2026-12-25
+
+- Fechamento mensal: botão "Enviar fechamento" gera um arquivo leve do ciclo (horários, totais, justificativas e alertas, sem fotos, anexos, relatos nem viagens) para enviar ao Drive.
+
 ## v2.10.1 — 2026-12-24
 
 - Telas de detalhe (dia no calendário e dia atípico) em ordem cronológica: viagens e batidas intercaladas; orientações por data e hora.

@@ -1,6 +1,6 @@
 /* Service worker do Registro de Ponto.
    Estratégia: rede primeiro (sempre a versão mais nova quando há internet) e cache como reserva offline. */
-const CACHE = 'ponto-v2.10.1';
+const CACHE = 'ponto-v2.11.0';
 const ESCOPO = self.registration.scope;
 const ARQUIVOS = [
   './',
