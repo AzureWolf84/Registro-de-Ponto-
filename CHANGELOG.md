@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.12.0 — 2026-12-25
+
+- Selo semanal: código enviado ao próprio e-mail, com data confirmada por terceiro, e tela para conferir selos e cartões.
+- Agenda e férias: períodos sem jornada, importação de .ics e envio de vencimentos do banco para a Google Agenda.
+- Celular e PC: envio parcial entre aparelhos, com mesclagem.
+- Avisos por voz, relatório com capa e gráficos, demonstração com dados fictícios e versão para computador.
+- Gráficos do painel corrigidos para o ciclo de 21 a 20. Ícones mais leves e checagem automática no GitHub.
+
 ## v2.11.0 — 2026-12-25
 
 - Fechamento mensal: botão "Enviar fechamento" gera um arquivo leve do ciclo (horários, totais, justificativas e alertas, sem fotos, anexos, relatos nem viagens) para enviar ao Drive.
