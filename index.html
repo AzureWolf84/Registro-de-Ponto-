@@ -452,6 +452,9 @@ th{color:var(--muted);font-weight:600}
 .rel h2{margin:0 0 4px;font-size:18px}
 .rel h3{margin:18px 0 6px;font-size:14px}
 .assinatura{margin-top:36px;font-size:13px}
+.rel-capa{display:flex;align-items:center;gap:16px;padding:16px;border-radius:16px;background:linear-gradient(100deg,#08206e,#1340c8);border-bottom:5px solid #ffcc12;color:#fff}
+.rel-capa img{width:64px;height:64px;flex:none}
+.rel-capa h2{margin:0;font-size:22px;color:#fff}.rel-capa strong,.rel-capa span{display:block;margin-top:3px}.rel-capa span{font-size:13px;color:#dbe6ff}
 #relatorioImpressao{display:none}
 .grafico{margin-top:8px}
 .grafico svg{width:100%;height:auto;display:block}
@@ -466,11 +469,16 @@ th{color:var(--muted);font-weight:600}
 /* Impressão do relatório: fundo branco e texto preto, sem os efeitos do tema */
 @media print{
   body::before{display:none}
-  html,body{background:#fff}
+  :root{color-scheme:light}
+  html,body{background:#fff!important}
   body *{visibility:hidden}
   #relatorioImpressao,#relatorioImpressao *{visibility:visible}
   #relatorioImpressao{--ink:#000;--muted:#444;--line:#ccc;display:block;position:absolute;left:0;top:0;width:100%;padding:16px;background:#fff;color:#000}
   #relatorioImpressao .tile{background:#fff;color:#000;box-shadow:none;border:1px solid #ccc}
+  #relatorioImpressao{--azul-eletrico:#1f5fe0;--ciano:#0a6fb8;--amarelo:#c98500;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #relatorioImpressao .rel-graf,#relatorioImpressao tr{break-inside:avoid}
+  #relatorioImpressao .rel-graf .grafico{max-width:400px;margin:0 auto}
+  #relatorioImpressao .rel-quebra{break-before:page}
   @page{margin:12mm}
 }
 /* ---------- Câmera (inalterada) ---------- */
@@ -551,6 +559,7 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 .ok-tag{background:rgba(40,190,120,.22);color:#c9f7df;border-color:rgba(70,220,150,.5)}
 
 /* ---------- Dia atípico ---------- */
+.cal-fer + .dots:empty{display:none}.cal-cell.folga{border-color:#5fe3c0}.cal-cell.folga .cal-fer{color:#86f0d3}
 .cal-cell.feriado{border-color:#ff7ab8}.cal-fer{font-size:min(10px,2.6vw);font-weight:800;color:#ff9ccb;line-height:1;text-transform:uppercase}
 .dot.atipico{background:#c4b5fd;box-shadow:0 0 6px rgba(167,139,250,.8)}
 .at-aviso{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-family:inherit;color:#fff;cursor:pointer;border-color:#c4b5fd!important}
@@ -592,6 +601,14 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 .rp-vel button{min-height:44px;border-radius:12px;border:2px solid rgba(96,180,255,.6);background:rgba(4,14,48,.8);color:#fff;font:700 15px inherit;font-family:inherit}
 .rp-vel button[aria-pressed=true]{background:var(--grad-prim);color:#3a2400}
 .rp-seek{width:100%;height:40px;padding:0}
+/* ---------- Padrão visual: alvos de toque, foco e movimento ---------- */
+.drawer-box{overflow-y:auto}
+.drawer-box button{display:flex;align-items:center;gap:14px;padding:12px 14px;min-height:50px;flex:none}
+.drawer-box button .ico svg{width:24px;height:24px}
+.sheet-fechar{width:44px;height:44px}
+.via-play:focus-visible,.drawer-box button:focus-visible,.sheet-fechar:focus-visible,.cal-cell:focus-visible,.mes-seta:focus-visible,.dia-cab:focus-visible,.tile:focus-visible,a.btn:focus-visible{outline:3px solid var(--ciano);outline-offset:2px}
+.demo-faixa{display:flex;align-items:center;gap:12px;border-color:var(--amarelo)}.demo-faixa > div{flex:1}.demo-faixa .btn{margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 /* ---------- Computador: barra lateral e conteúdo mais largo ---------- */
 @media (min-width:960px){
   :root{--nav-h:0px;--lado:210px}
@@ -709,12 +726,14 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 <div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
 <div class="drawer" id="drawer"><div class="drawer-box">
   <strong>Mais</strong>
-  <button type="button" data-tela="viagens">Viagens</button>
-  <button type="button" data-tela="lancamentos">Lançamentos</button>
-  <button type="button" data-tela="justificativas">Justificativas</button>
-  <button type="button" id="menuSelo">Selo semanal</button>
-  <button type="button" id="menuAgenda">Agenda</button>
-  <button type="button" id="menuConferir">Conferir código</button>
+  <button type="button" data-tela="viagens"><span class="ico" data-ico="carro"></span><span>Viagens</span></button>
+  <button type="button" data-tela="lancamentos"><span class="ico" data-ico="lancamento"></span><span>Lançamentos</span></button>
+  <button type="button" data-tela="justificativas"><span class="ico" data-ico="etiqueta"></span><span>Justificativas</span></button>
+  <button type="button" id="menuAgenda"><span class="ico" data-ico="calendario"></span><span>Agenda e férias</span></button>
+  <button type="button" id="menuSinc"><span class="ico" data-ico="nuvem"></span><span>Celular e PC</span></button>
+  <button type="button" id="menuSelo"><span class="ico" data-ico="cadeado"></span><span>Selo semanal</span></button>
+  <button type="button" id="menuConferir"><span class="ico" data-ico="confere"></span><span>Conferir código</span></button>
+  <button type="button" id="menuDemo"><span class="ico" data-ico="olho"></span><span>Demonstração</span></button>
 </div></div>
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="galeria" accept="image/*" hidden>
@@ -1057,7 +1076,7 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
   const porDia = {};
   batidas.forEach(b => { if (dataNoCiclo(b.data, ym)) (porDia[b.data] ??= []).push(b); });
   const lancMes = lancs.filter(l => dataNoCiclo(l.data, ym));
-  const autos = (cfg.excecoes || []).filter(e => e.auto && e.nome && dataNoCiclo(e.data, ym)).map(e => e.data);
+  const autos = (cfg.excecoes || []).filter(e => e.nome && dataNoCiclo(e.data, ym)).map(e => e.data);
   const datas = [...new Set([...Object.keys(porDia), ...lancMes.map(l => l.data), ...autos])]
     .filter(d => d <= hojeStr).sort();
   return datas.map(d => {
@@ -1071,6 +1090,7 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
       ...bd.filter(b => b.motivoSaida).map(b => `Motivo: ${b.motivoSaida}`),
       ...bd.filter(b => b.motivoEntrada).map(b => `Motivo entrada: ${b.motivoEntrada}`),
       ...lancMes.filter(l => l.data === d).map(l => (l.atipico ? `Dia atípico: ${l.atipico.motivo}` : l.nomeFeriado ? `Feriado: ${l.nomeFeriado}` : justs[l.justificativaId])),
+      (cfg.excecoes || []).find(e => !e.auto && e.periodo && e.data === d)?.nome,
       !lancMes.some(l => l.data === d && l.nomeFeriado) && (cfg.excecoes || []).some(e => e.auto && e.nome && e.data === d)
         ? `Feriado: ${(cfg.excecoes || []).find(e => e.auto && e.data === d).nome}` : null
     ].filter(Boolean);
@@ -1150,10 +1170,11 @@ const sha256Hex = async texto => {
 const ehData = (x, prefixo) => typeof x === 'string' && x.startsWith(prefixo);
 
 /* Verifica formato, integridade (SHA-256), contagens, IDs e referências antes de qualquer importação */
-const validarBackup = async textoArquivo => {
+const validarBackup = async (textoArquivo, aceitaParcial = false) => {
   let env;
   try { env = JSON.parse(textoArquivo); } catch { return { ok: false, msg: 'O arquivo não é um JSON válido.' }; }
-  if (!env || env.formato !== 'ponto-backup' || typeof env.dados !== 'string') {
+  if (env?.formato === 'ponto-sincronia' && !aceitaParcial) return { ok: false, msg: 'Este arquivo é parcial, de sincronização. Use "Celular e PC" para recebê-lo.' };
+  if (!env || !['ponto-backup', 'ponto-sincronia'].includes(env.formato) || typeof env.dados !== 'string') {
     return { ok: false, msg: 'O arquivo não é um backup deste app.' };
   }
   if (env.versao !== 1) return { ok: false, msg: `Versão de backup não suportada: ${env.versao}.` };
@@ -1410,7 +1431,7 @@ const markupBarras = dados => {
       s += `<line class="meta" x1="${xa.toFixed(1)}" x2="${(xa + slot).toFixed(1)}" y1="${y(d.previstoMin)}" y2="${y(d.previstoMin)}"/>`;
   });
   marcacoesEixo(n).forEach(dia => {
-    s += `<text x="${(x0 + (dia - 0.5) * slot).toFixed(1)}" y="${H - 6}" text-anchor="middle">${dia}</text>`;
+    s += `<text x="${(x0 + (dia - 0.5) * slot).toFixed(1)}" y="${H - 6}" text-anchor="middle">${dados.dias[dia - 1].dia}</text>`;
   });
   return s + '</svg>';
 };
@@ -1428,11 +1449,11 @@ const markupSaldo = dados => {
     s += `<line class="${v === 0 ? 'zero' : 'eixo'}" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/>`;
     s += `<text x="${x0 - 4}" y="${y(v) + 3}" text-anchor="end">${fmtMin(v)}</text>`;
   });
-  const pts = dados.saldo.map(p => [cx(p.dia - 1), y(p.acumuladoMin)]);
+  const pts = dados.saldo.map((p, i) => [cx(i), y(p.acumuladoMin)]);
   if (pts.length > 1) s += `<polyline class="linha" points="${pts.map(p => p.join(',')).join(' ')}"/>`;
   pts.forEach(p => { s += `<circle class="ponto" cx="${p[0]}" cy="${p[1]}" r="2.5"/>`; });
   marcacoesEixo(n).forEach(dia => {
-    s += `<text x="${cx(dia - 1)}" y="${H - 6}" text-anchor="middle">${dia}</text>`;
+    s += `<text x="${cx(dia - 1)}" y="${H - 6}" text-anchor="middle">${dados.dias[dia - 1].dia}</text>`;
   });
   return s + '</svg>';
 };
@@ -2091,7 +2112,7 @@ const eventoDeVencimento = (v, hojeStr) => {
   return { uid: `banco-${v.usarAte}`, data, titulo: `Banco de horas: usar ${hhmm(v.min)} até ${v.usarAte.split('-').reverse().join('/')}`, texto: 'Aviso criado pelo app Registro de Ponto.' };
 };
 const semTraco = d => d.replace(/-/g, '');
-const linkGoogleAgenda = ev => `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(ev.titulo)}&dates=${semTraco(ev.data)}/${semTraco(addDiasISO(ev.data, 1))}&details=${encodeURIComponent(ev.texto || '')}`;
+const linkGoogleAgenda = ev => `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(ev.titulo)}&dates=${semTraco(ev.data)}/${semTraco(addDiasISO(ev.ate || ev.data, 1))}&details=${encodeURIComponent(ev.texto || '')}`;
 const escICS = t => String(t).replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
 /* RFC 5545: linhas com no máximo 75 octetos, continuação começando por espaço */
 const dobrarICS = l => {
@@ -2104,9 +2125,47 @@ const dobrarICS = l => {
   partes.push(atual);
   return partes.join('\r\n');
 };
+/* Lê eventos de um .ics (Google Agenda, Outlook). Só dia inteiro ou com data; repetição não é expandida. */
+const lerICS = texto => {
+  const linhas = String(texto).replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const out = []; let ev = null;
+  const iso = v => `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
+  for (const l of linhas) {
+    if (l === 'BEGIN:VEVENT') { ev = {}; continue; }
+    if (!ev) continue;
+    if (l === 'END:VEVENT') {
+      if (ev.de && ev.diaInteiro) {
+        const ate = ev.fim && ev.fim > ev.de ? addDiasISO(ev.fim, -1) : ev.de;
+        out.push({ nome: ev.nome || 'Folga', de: ev.de, ate, repete: !!ev.repete });
+      }
+      ev = null; continue;
+    }
+    const m = l.match(/^([A-Z-]+)((?:;[^:]*)?):(.*)$/);
+    if (!m) continue;
+    if (m[1] === 'SUMMARY') ev.nome = m[3].replace(/\\n/gi, ' ').replace(/\\(.)/g, '$1').trim();
+    else if (m[1] === 'DTSTART' && /^\d{8}/.test(m[3])) { ev.de = iso(m[3]); ev.diaInteiro = m[3].length === 8; }
+    else if (m[1] === 'DTEND' && /^\d{8}/.test(m[3])) ev.fim = iso(m[3]);
+    else if (m[1] === 'RRULE') ev.repete = true;
+  }
+  return out;
+};
+const MAX_DIAS_PERIODO = 60;
+const diasDoPeriodo = (de, ate) => { const out = []; for (let d = de; d <= ate && out.length <= MAX_DIAS_PERIODO; d = addDiasISO(d, 1)) out.push(d); return out; };
+/* Férias e folgas viram exceções "sem jornada" com nome. Exceção que a pessoa já criou no dia não é trocada. */
+const incluirPeriodo = (excecoes, { id, nome, de, ate }) => {
+  const manuais = excecoes.filter(e => !e.auto);
+  const ocupados = new Set(manuais.map(e => e.data));
+  const novos = diasDoPeriodo(de, ate).filter(d => !ocupados.has(d)).map(data => ({ data, jornada: null, nome, periodo: id }));
+  return { excecoes: [...manuais, ...novos], incluidos: novos.length, mantidos: diasDoPeriodo(de, ate).length - novos.length };
+};
+const periodosDaConfig = excecoes => {
+  const m = new Map();
+  (excecoes || []).filter(e => e.periodo).forEach(e => { const p = m.get(e.periodo) || { id: e.periodo, nome: e.nome, de: e.data, ate: e.data, dias: 0 }; p.de = e.data < p.de ? e.data : p.de; p.ate = e.data > p.ate ? e.data : p.ate; p.dias++; m.set(e.periodo, p); });
+  return [...m.values()].sort((a, b) => (a.de < b.de ? -1 : 1));
+};
 const gerarICS = (eventos, carimbo) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Registro de Ponto//PT-BR', 'CALSCALE:GREGORIAN',
   ...eventos.flatMap(ev => ['BEGIN:VEVENT', `UID:${ev.uid}@registro-de-ponto`, `DTSTAMP:${carimbo}`, `DTSTART;VALUE=DATE:${semTraco(ev.data)}`,
-    `DTEND;VALUE=DATE:${semTraco(addDiasISO(ev.data, 1))}`, `SUMMARY:${escICS(ev.titulo)}`, `DESCRIPTION:${escICS(ev.texto || '')}`, 'CLASS:PRIVATE', 'TRANSP:TRANSPARENT', 'END:VEVENT']),
+    `DTEND;VALUE=DATE:${semTraco(addDiasISO(ev.ate || ev.data, 1))}`, `SUMMARY:${escICS(ev.titulo)}`, `DESCRIPTION:${escICS(ev.texto || '')}`, 'CLASS:PRIVATE', 'TRANSP:TRANSPARENT', 'END:VEVENT']),
   'END:VCALENDAR'].map(dobrarICS).join('\r\n') + '\r\n';
 /*FUNC-FIM*/
 
@@ -2205,9 +2264,11 @@ function pedirFoto(cb, aoCapturar) { abrirCamera(cb, aoCapturar); }
 
 /* Armazenamento offline (IndexedDB v3) */
 let db;
+/* Demonstração: banco separado, com dados fictícios. Os registros reais não são abertos. */
+const DEMO = new URLSearchParams(location.search).get('demo') === '1';
 function abrirDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('ponto-db', 9);
+    const r = indexedDB.open(DEMO ? 'ponto-demo' : 'ponto-db', 9);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('batidas')) {
@@ -2429,6 +2490,7 @@ async function garantirFeriado() {
 }
 /* Nome que identifica o feriado de um dia: o digitado no lançamento vale mais que o automático */
 const tituloLanc = (l, justs) => (l.nomeFeriado ? `Feriado: ${l.nomeFeriado}` : justs[l.justificativaId]);
+const folgaDoDia = (cfg, data) => (cfg.excecoes || []).find(e => e.periodo && e.data === data)?.nome || null;
 const feriadoDoDia = (cfg, data, lancsDia = []) =>
   lancsDia.find(l => l.nomeFeriado)?.nomeFeriado || (cfg.excecoes || []).find(e => e.auto && e.data === data)?.nome || null;
 
@@ -2481,7 +2543,7 @@ async function renderInicio() {
   document.getElementById('previsto').replaceChildren(...(jPrev ? [
     h('div', { class: 'faixa-col' }, icone('relogio'), h('div', {}, h('span', { text: 'Previsto hoje:' }), h('strong', { text: `${jPrev[0]} às ${jPrev[1]}` }))),
     h('div', { class: 'faixa-col' }, icone('ampulheta'), h('div', {}, h('span', { text: intPrev ? 'Intervalo de' : 'Intervalo:' }), h('strong', { text: intPrev ? `${intPrev} min` : 'sem' })))
-  ] : [h('div', { class: 'faixa-col unica' }, icone('relogio'), h('div', {}, h('strong', { text: feriadoDoDia(cfg, hoje()) ? `Hoje é feriado: ${feriadoDoDia(cfg, hoje())}` : 'Hoje não há jornada prevista' })))]));
+  ] : [h('div', { class: 'faixa-col unica' }, icone('relogio'), h('div', {}, h('strong', { text: feriadoDoDia(cfg, hoje()) ? `Hoje é feriado: ${feriadoDoDia(cfg, hoje())}` : folgaDoDia(cfg, hoje()) ? `Hoje: ${folgaDoDia(cfg, hoje())}` : 'Hoje não há jornada prevista' })))]));
 
   const atAbertos = (await listarStore('lancamentos')).filter(l => l.atipico && (l.data === hoje() || l.atipico.situacao === 'aberta')).sort((a, b) => (a.data < b.data ? 1 : -1));
   document.getElementById('atipicoHoje').replaceChildren(...atAbertos.map(l => h('button', { class: 'card at-aviso', type: 'button', onclick: () => abrirAtipico(l.id) },
@@ -3183,6 +3245,8 @@ async function abrirAlarmes() {
   const selDur = h('select', {}, ...[5, 10, 15, 30, 60].map(n => h('option', { value: String(n), text: `${n} segundos` })));
   selDur.value = [5, 10, 15, 30, 60].includes(som.duracao) ? String(som.duracao) : '15';
   const vibr = interruptor('Vibrar junto com o som', 'Vibra durante o alarme, se o celular permitir.', som.vibrar, 'alerta');
+  const voz = interruptor('Avisos por voz', temVoz() ? 'Depois do som, o aparelho fala o aviso, como a hora prevista de saída. Usa a voz do próprio aparelho.' : 'Este navegador não tem voz.', !!som.voz && temVoz(), 'chat');
+  if (!temVoz()) voz.c.disabled = true;
   let novoArquivo = null, novoBuffer = null, nomeArq = som.nomeArquivo || '';
   const nomeEl = h('div', { class: 'muted', text: nomeArq ? `Arquivo: ${nomeArq}` : 'Nenhum arquivo escolhido.' });
   const entrada = h('input', { type: 'file', accept: 'audio/*', style: 'display:none' });
@@ -3210,7 +3274,7 @@ async function abrirAlarmes() {
     nomeEl.textContent = `Arquivo: ${nomeArq}`;
     selFonte.value = 'arquivo'; atualizarSom(); erroSheet('');
   });
-  const lerSom = () => ({ fonte: selFonte.value, volume: parseInt(vol.value, 10) / 100, duracao: parseInt(selDur.value, 10), vibrar: vibr.c.checked, nomeArquivo: nomeArq });
+  const lerSom = () => ({ fonte: selFonte.value, volume: parseInt(vol.value, 10) / 100, duracao: parseInt(selDur.value, 10), vibrar: vibr.c.checked, voz: voz.c.checked, nomeArquivo: nomeArq });
   const testar = async () => {
     erroSheet('');
     const s = lerSom();
@@ -3220,7 +3284,7 @@ async function abrirAlarmes() {
       await notificar('Teste de alarme', 'Este é o som de aviso do celular.');
       return;
     }
-    await tocarAlarme({ som: s, buffer: novoBuffer, duracao: Math.min(s.duracao, 6), titulo: 'Teste de som' });
+    await tocarAlarme({ som: s, buffer: novoBuffer, duracao: Math.min(s.duracao, 6), titulo: 'Teste de som', fala: 'Este é o aviso por voz do Registro de Ponto.' });
   };
 
   const salvarAlarmes = async () => {
@@ -3260,7 +3324,7 @@ async function abrirAlarmes() {
       campo('Som', selFonte), ajudaFonte, blocoArq,
       h('div', { class: 'linha-vol' }, h('span', { text: 'Volume' }), rotVol), vol,
       campo('Duração do alarme', selDur),
-      vibr.el,
+      vibr.el, voz.el,
       h('div', { class: 'acoes' },
         h('button', { class: 'btn sec', type: 'button', text: 'Testar som', onclick: testar }),
         h('button', { class: 'btn sec', type: 'button', text: 'Parar', onclick: pararAlarme }))),
@@ -3346,7 +3410,7 @@ async function abrirConfiguracoes() {
   };
   const excecoesLista = [...(cfg.excecoes || [])].filter(e => !e.auto).sort((a, b) => (a.data < b.data ? 1 : -1)).map(e =>
     h('div', { class: 'muted' },
-      `${formatarData(e.data)}: ${e.jornada ? e.jornada.join(' às ') : 'sem jornada'} `,
+      `${formatarData(e.data)}: ${e.jornada ? e.jornada.join(' às ') : 'sem jornada'}${e.nome ? ` · ${e.nome}` : ''} `,
       h('button', { class: 'btn sec', text: 'Remover', onclick: () => removerExcecao(e.data) })));
 
   const cfgCampo = (ico, rotulo, el) => h('div', { class: 'cfg-campo' }, h('span', { class: 'cfg-ico' }, icone(ico)),
@@ -4295,15 +4359,17 @@ const restaurarCopia = async id => {
 };
 
 /* Monta o arquivo de backup (usado na exportação, na cópia em pasta e no compartilhamento) */
-async function montarBackup() {
+const FORMATO_SINCRONIA = 'ponto-sincronia';
+/* desde: monta um arquivo parcial, que só pode ser mesclado (nunca substitui os dados do outro aparelho) */
+async function montarBackup(desde = '') {
   const cfg = await obterConfig();
   const batidas = [];
-  for (const b of await todasBatidas()) {
+  for (const b of (await todasBatidas()).filter(x => x.data >= desde)) {
     const blob = b.temFoto ? await fotoDaBatida(b.id) : null;
     batidas.push({ ...b, foto: blob ? await blobParaDataURL(blob) : null });
   }
   const lancamentos = [];
-  for (const l of await listarStore('lancamentos')) {
+  for (const l of (await listarStore('lancamentos')).filter(x => x.data >= desde)) {
     const anexos = [];
     for (const a of l.anexos) { const { blob, ...meta } = a; anexos.push({ ...meta, dados: await blobParaDataURL(blob) }); }
     lancamentos.push({ ...l, anexos });
@@ -4312,15 +4378,21 @@ async function montarBackup() {
     batidas,
     justificativas: await listarStore('justificativas'),
     lancamentos,
-    auditoria: await listarStore('auditoria'),
-    config: semExcecoesAuto(cfg),
-    fechamentos: await listarStore('fechamentos'),
-    viagens: await listarStore('viagens'),
-    cadeia: await listarStore('cadeia')
+    ...(desde ? {
+      auditoria: [],
+      config: { id: cfg.id, versoes: cfg.versoes },
+      viagens: (await listarStore('viagens')).filter(v => v.data >= desde)
+    } : {
+      auditoria: await listarStore('auditoria'),
+      config: semExcecoesAuto(cfg),
+      fechamentos: await listarStore('fechamentos'),
+      viagens: await listarStore('viagens'),
+      cadeia: await listarStore('cadeia')
+    })
   };
   const texto = JSON.stringify(dados);
   const envelope = {
-    formato: 'ponto-backup', versao: 1, geradoEm: new Date().toISOString(),
+    formato: desde ? FORMATO_SINCRONIA : 'ponto-backup', versao: 1, geradoEm: new Date().toISOString(),
     contagens: Object.fromEntries(COLECOES.map(c => [c, dados[c].length])),
     sha256: await sha256Hex(texto),
     dados: texto
@@ -4442,17 +4514,24 @@ async function dadosRelatorio(ym) {
   const painel = gerarPainel(ym, cfg, batidas, lancs, hojeStr, agoraMin);
   const est = await estadoBanco(cfg);
   const linhas = montarLinhas(ym, cfg, batidas, lancs, justs, hojeStr);
+  const grafico = dadosGraficoMes(ym, cfg, batidas, hojeStr);
   const lancMes = lancs.filter(l => dataNoCiclo(l.data, ym)).sort((a, b) => (a.data < b.data ? -1 : 1));
-  return { ym, painel, saldo: est.saldo, linhas, lancMes, justs };
+  return { ym, painel, saldo: est.saldo, linhas, lancMes, justs, grafico, nome: cfg.nomeRelatorio || '' };
 }
 
+const blocoGrafico = (titulo, markup) => { const g = h('div', { class: 'grafico' }); g.innerHTML = markup; return h('div', { class: 'rel-graf' }, h('h3', { text: titulo }), g); };
 function construirRelatorio(rel) {
   const p = rel.painel;
   const cab = titulos => h('tr', {}, titulos.map(t => h('th', { text: t })));
   const linha = valores => h('tr', {}, valores.map(v => h('td', { text: v || '—' })));
   return h('div', { class: 'rel' },
-    h('h2', { text: 'Relatório de ponto' }),
-    h('div', { class: 'muted', text: `Período: ${rotuloMes(rel.ym)} (${periodoCiclo(rel.ym)}) · Gerado em ${new Date().toLocaleString('pt-BR')}` }),
+    h('div', { class: 'rel-capa' },
+      h('img', { src: 'icone-192.png', alt: '' }),
+      h('div', {},
+        h('h2', { text: 'Relatório de ponto' }),
+        h('strong', { text: `${rotuloMes(rel.ym)} · ${periodoCiclo(rel.ym)}` }),
+        rel.nome ? h('span', { text: rel.nome }) : null,
+        h('span', { text: `Gerado em ${new Date().toLocaleString('pt-BR')} · Registro de Ponto v${VERSAO_APP}` }))),
     h('div', { class: 'grid', style: 'margin-top:10px' },
       tile(hhmm(p.trabalhadasMin), 'Horas trabalhadas'),
       tile(fmtMin(p.bancoMes), 'Créditos do banco no mês'),
@@ -4463,7 +4542,8 @@ function construirRelatorio(rel) {
       tile(String(p.declaracoes), 'Declarações de horas'),
       tile(String(p.faltas), 'Faltas e ausências'),
       p.atipicos ? tile(String(p.atipicos), 'Dias atípicos registrados') : null),
-    h('h3', { text: 'Batidas por dia' }),
+    ...(rel.grafico?.saldo.length ? [blocoGrafico('Horas por dia', markupBarras(rel.grafico)), blocoGrafico('Saldo acumulado no período', markupSaldo(rel.grafico))] : []),
+    h('h3', { class: 'rel-quebra', text: 'Batidas por dia' }),
     h('div', { class: 'tabela-wrap' }, h('table', {},
       h('thead', {}, cab(['Data', 'Entrada', 'Saída int.', 'Retorno', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas', 'Débito'])),
       h('tbody', {}, rel.linhas.length
@@ -4487,6 +4567,8 @@ function construirRelatorio(rel) {
 async function abrirRelatorios() {
   const cfg = await obterConfig();
   const mes = h('input', { type: 'month', value: mesPainel });
+  const nomeRel = h('input', { type: 'text', maxlength: '60', autocomplete: 'name', value: cfg.nomeRelatorio || '' });
+  nomeRel.addEventListener('change', async () => salvar('config', { ...(await obterConfig()), nomeRelatorio: nomeRel.value.trim() }));
   const previa = h('div', {});
   const pegarMes = () => {
     if (!mes.value) { erroSheet('Escolha o mês.'); return null; }
@@ -4499,6 +4581,7 @@ async function abrirRelatorios() {
   const imprimir = async () => {
     const ym = pegarMes(); if (!ym) return;
     document.getElementById('relatorioImpressao').replaceChildren(construirRelatorio(await dadosRelatorio(ym)));
+    await document.querySelector('#relatorioImpressao img')?.decode().catch(() => {});
     window.print();
   };
   const exportarCSV = async () => {
@@ -4544,6 +4627,7 @@ async function abrirRelatorios() {
     h('div', { class: 'sec-card' },
       h('h3', { class: 'sec-h' }, icone('calendario'), 'Relatório mensal'),
       campo('Mês', mes),
+      campo('Nome na capa (opcional)', nomeRel),
       h('div', { class: 'tiles' },
         tile('t-ver', 'olho', 'Ver na tela', '', verTela),
         tile('t-pdf', 'pdf', 'PDF', '(imprimir)', imprimir),
@@ -4657,6 +4741,44 @@ async function abrirPacoteProva() {
     h('button', { class: 'btn prim ico-btn', type: 'button', style: 'margin-top:10px', onclick: () => gerar().catch(e => erroSheet(String(e.message || e))) }, icone('pasta'), h('span', { text: 'Gerar ZIP' }))), 'pasta');
 }
 
+/* ---------- Celular e PC ---------- */
+async function abrirSincronia() {
+  const cfg = await obterConfig();
+  const per = h('select', {}, ...[[7, 'Últimos 7 dias'], [31, 'Últimos 31 dias'], [92, 'Últimos 3 meses']].map(([v, t]) => h('option', { value: String(v), text: t })));
+  per.value = '31';
+  const enviar = async () => {
+    erroSheet('');
+    const desde = addDiasISO(hoje(), -Number(per.value));
+    const { texto, resumo } = await montarBackup(desde);
+    const nome = `ponto-sincronia-${hoje()}.txt`, arq = new File([texto], nome, { type: 'text/plain' });
+    if (navigator.share && navigator.canShare?.({ files: [arq] })) {
+      try { await navigator.share({ files: [arq], title: nome }); }
+      catch (err) {
+        if (err?.name === 'AbortError') return;
+        if (!await baixar(nome, texto, 'text/plain')) return;
+      }
+    } else if (!await baixar(nome, texto, 'text/plain')) return;
+    await salvar('config', { ...(await obterConfig()), ultimaSincronia: new Date().toISOString() });
+    await auditar('exportou', 'sincronia', 'sistema', `desde ${desde}: ${resumo}`);
+    await abrirSincronia();
+  };
+  const arq = h('input', { type: 'file', accept: '.txt,.json,text/plain,application/json' });
+  arq.addEventListener('change', async () => { const f = arq.files[0]; arq.value = ''; if (f) await mesclarBackup(f).catch(e => erroSheet(String(e.message || e))); });
+  abrirSheet('Celular e PC', h('div', {},
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('nuvem'), '1. Enviar deste aparelho'),
+      campo('O que enviar', per),
+      h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => enviar().catch(e => erroSheet(String(e.message || e))) }, icone('nuvem'), h('span', { text: 'Enviar atualização' })),
+      h('div', { class: 'muted', style: 'margin-top:8px', text: cfg.ultimaSincronia ? `Último envio: ${new Date(cfg.ultimaSincronia).toLocaleString('pt-BR')}` : 'Nenhum envio ainda.' })),
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('pasta'), '2. Receber no outro aparelho'),
+      h('div', { class: 'muted', text: 'Escolha o arquivo que veio do outro aparelho. O app mostra o que é novo e pergunta antes de gravar.' }),
+      campo('Arquivo recebido', arq)),
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('info'), 'Como funciona'),
+      h('div', { class: 'muted', text: 'Na primeira vez, use o backup completo: faça aqui e importe no outro aparelho, em Relatórios e backup. Depois, basta enviar a atualização. Leva batidas com foto, lançamentos com anexos, justificativas e viagens. Não leva exclusões, jornada, férias nem salário.' }))), 'nuvem');
+}
+
 /* ---------- Selo semanal, conferência de código e agenda ---------- */
 async function abrirSelo() {
   const cfg = await obterConfig();
@@ -4750,14 +4872,76 @@ async function abrirAgenda() {
   const banco = vencimentosDoBanco(est.creditos, est.compensacoes, cfg.prazoBancoMeses, hoje(), est.debitos).map(v => eventoDeVencimento(v, hoje()));
   const lancs = (await listarStore('lancamentos')).filter(l => l.data >= hoje()).sort((a, b) => (a.data < b.data ? -1 : 1))
     .map(l => ({ uid: `lanc-${l.id}`, data: l.data, titulo: `Ponto: ${tituloLanc(l, justs) || 'lançamento'}`, texto: 'Criado pelo app Registro de Ponto.' }));
-  const eventos = [...banco, ...lancs];
+  const periodos = periodosDaConfig(cfg.excecoes);
+  const eventos = [...periodos.filter(x => x.ate >= hoje()).map(x => ({ uid: `periodo-${x.id}`, data: x.de, ate: x.ate, titulo: x.nome, texto: 'Criado pelo app Registro de Ponto.' })), ...banco, ...lancs];
+  const nome = h('input', { type: 'text', maxlength: '40', value: 'Férias' });
+  const de = h('input', { type: 'date' }), ate = h('input', { type: 'date' });
+  const guardarPeriodos = async lista => {
+    const c = await obterConfig();
+    let ex = (c.excecoes || []).filter(e => !e.auto), inc = 0, man = 0;
+    for (const x of lista) for (const d of diasDoPeriodo(x.de, x.ate)) { const m = await checarMesAberto(d); if (!m.ok) { erroSheet(m.msg); return false; } }
+    await criarCopia('antes de incluir férias ou folga');
+    for (const x of lista) { const r = incluirPeriodo(ex, { ...x, id: gerarId('per') }); ex = r.excecoes; inc += r.incluidos; man += r.mantidos; }
+    await salvar('config', { ...c, excecoes: ex });
+    await auditar('editou', 'configuracao', 'principal', `${lista.map(x => `${x.nome} de ${x.de} a ${x.ate}`).join('; ')}: ${inc} dia(s)`);
+    await renderInicio();
+    await abrirAgenda();
+    if (man) erroSheet(`${man} dia(s) já tinham jornada específica e foram mantidos como estavam.`);
+    return true;
+  };
+  const incluir = async () => {
+    erroSheet('');
+    if (!nome.value.trim()) return erroSheet('Digite um nome, por exemplo Férias.');
+    if (!de.value) return erroSheet('Escolha o primeiro dia.');
+    const fim = ate.value || de.value;
+    if (fim < de.value) return erroSheet('O último dia deve ser igual ou depois do primeiro.');
+    if (diasDoPeriodo(de.value, fim).length > MAX_DIAS_PERIODO) return erroSheet(`O período pode ter até ${MAX_DIAS_PERIODO} dias.`);
+    await guardarPeriodos([{ nome: nome.value.trim(), de: de.value, ate: fim }]);
+  };
+  const retirar = async x => {
+    for (const d of [x.de, x.ate]) { const m = await checarMesAberto(d); if (!m.ok) return erroSheet(m.msg); }
+    if (!confirm(`Retirar ${x.nome} (${fmtDataBR(x.de)} a ${fmtDataBR(x.ate)})? Os dias voltam a ter a jornada normal.`)) return;
+    const c = await obterConfig();
+    await criarCopia('antes de retirar férias ou folga');
+    await salvar('config', { ...c, excecoes: (c.excecoes || []).filter(e => e.periodo !== x.id) });
+    await auditar('editou', 'configuracao', 'principal', `retirou ${x.nome} de ${x.de} a ${x.ate}`);
+    await renderInicio();
+    await abrirAgenda();
+  };
+  const arqICS = h('input', { type: 'file', accept: '.ics,text/calendar' });
+  arqICS.addEventListener('change', async () => {
+    const f = arqICS.files[0]; arqICS.value = '';
+    if (!f) return;
+    erroSheet('');
+    const achados = lerICS(await f.text()).filter(x => x.ate >= addDiasISO(hoje(), -60) && diasDoPeriodo(x.de, x.ate).length <= MAX_DIAS_PERIODO).sort((a, b) => (a.de < b.de ? -1 : 1)).slice(0, 60);
+    if (!achados.length) return erroSheet('Nenhum evento de dia inteiro, dos últimos 60 dias em diante, nesse arquivo.');
+    const itens = achados.map(x => { const c = h('input', { type: 'checkbox', ...(/f[eé]rias|folga/i.test(x.nome) ? { checked: true } : {}) });
+      return { x, c, el: h('label', { class: 'cfg-sem' }, c, h('span', { text: `${x.nome}: ${fmtDataBR(x.de)}${x.ate !== x.de ? ` a ${fmtDataBR(x.ate)}` : ''}${x.repete ? ' (só a primeira data)' : ''}` })) }; });
+    abrirSheet('Escolher férias e folgas', h('div', {},
+      h('div', { class: 'muted', style: 'margin-bottom:10px', text: 'Marque só os dias em que você não trabalha. O arquivo é lido neste aparelho.' }),
+      h('div', { class: 'sec-card' }, itens.map(x => x.el)),
+      h('button', { class: 'btn prim', type: 'button', text: 'Incluir marcados', onclick: async () => {
+        const m = itens.filter(x => x.c.checked).map(x => x.x);
+        if (!m.length) return erroSheet('Marque pelo menos um.');
+        await guardarPeriodos(m);
+      } })), 'calendario');
+  });
+  const blocoFolgas = h('div', { class: 'sec-card' },
+    h('h3', { class: 'sec-h' }, icone('maleta'), 'Férias e folgas'),
+    h('div', { class: 'muted', text: 'Os dias ficam sem jornada: aparecem no calendário e não viram pendência nem débito.' }),
+    ...periodos.map(x => h('div', { class: 'anexo-item' }, h('span', { text: `${x.nome}: ${fmtDataBR(x.de)}${x.ate !== x.de ? ` a ${fmtDataBR(x.ate)}` : ''}` }), h('button', { class: 'btn sec auto', type: 'button', text: 'Retirar', onclick: () => retirar(x) }))),
+    campo('Nome', nome), campo('Primeiro dia', de), campo('Último dia', ate),
+    h('button', { class: 'btn prim', type: 'button', text: 'Incluir', onclick: () => incluir().catch(e => erroSheet(String(e.message || e))) }),
+    campo('Ou trazer da agenda (arquivo .ics)', arqICS));
   const linha = ev => h('div', { class: 'sec-card' },
-    h('strong', { text: ev.titulo }), h('div', { class: 'muted', text: `Na agenda em ${formatarData(ev.data)}` }),
+    h('strong', { text: ev.titulo }), h('div', { class: 'muted', text: `Na agenda em ${formatarData(ev.data)}${ev.ate && ev.ate !== ev.data ? ` até ${formatarData(ev.ate)}` : ''}` }),
     h('a', { class: 'btn sec', style: 'display:block;text-align:center;text-decoration:none;box-sizing:border-box', href: linkGoogleAgenda(ev), target: '_blank', rel: 'noopener noreferrer', text: 'Pôr na Google Agenda' }));
   const baixarTodos = () => baixar('registro-de-ponto.ics', gerarICS(eventos, new Date().toISOString().replace(/[-:]|\.\d+/g, '')), 'text/calendar;charset=utf-8');
   abrirSheet('Agenda', h('div', {},
-    h('div', { class: 'muted', style: 'margin-bottom:10px', text: 'Vencimentos do banco de horas e lançamentos de hoje em diante. O título e a data só vão para o Google quando você tocar no botão e salvar.' }),
-    ...(eventos.length ? eventos.map(linha) : [h('div', { class: 'sec-card' }, h('div', { class: 'muted', text: 'Nada para pôr na agenda: nenhum crédito do banco a vencer e nenhum lançamento futuro.' }))]),
+    h('div', { class: 'muted', style: 'margin-bottom:10px', text: 'Férias, vencimentos do banco de horas e lançamentos. O título e a data só vão para o Google quando você tocar no botão e salvar.' }),
+    blocoFolgas,
+    h('h3', { class: 'sec-h', style: 'margin-top:16px' }, icone('calendario'), 'Enviar para a agenda'),
+    ...(eventos.length ? eventos.map(linha) : [h('div', { class: 'sec-card' }, h('div', { class: 'muted', text: 'Nada para pôr na agenda: nenhuma folga, nenhum crédito do banco a vencer e nenhum lançamento futuro.' }))]),
     eventos.length > 1 ? h('button', { class: 'btn sec', type: 'button', text: 'Baixar todos (.ics)', onclick: baixarTodos }) : null), 'calendario');
 }
 
@@ -4817,7 +5001,7 @@ async function abrirValorHoras() {
 
 /* ---------- Mesclar backup de outro aparelho ---------- */
 async function mesclarBackup(arquivo) {
-  const v = await validarBackup(await arquivo.text());
+  const v = await validarBackup(await arquivo.text(), true);
   if (!v.ok) return erroSheet(v.msg);
   const d = v.dados;
   const [batidasL, lancsL, justsL] = await Promise.all([todasBatidas(), listarStore('lancamentos'), listarStore('justificativas')]);
@@ -5251,7 +5435,7 @@ async function verificarLembretes() {
     const jaAvisados = cfg.avisos?.dia === dia ? cfg.avisos.tipos : [];
     const novos = pendentes.filter(p => !jaAvisados.includes(p.tipo));
     if (!novos.length) return;
-    await tocarAlarme({ duracao: 5, titulo: `Bater ponto: ${nomeTipo(novos[0].tipo)}` });
+    await tocarAlarme({ duracao: 5, titulo: `Bater ponto: ${nomeTipo(novos[0].tipo)}`, fala: `Hora de bater o ponto: ${nomeTipo(novos[0].tipo).replace('p/', 'para')}.` });
     for (const p of novos) await notificar(`Bater ponto: ${nomeTipo(p.tipo)}`, 'Você ainda não registrou esta batida.');
     await salvar('config', { ...cfg, avisos: { dia, tipos: [...jaAvisados, ...novos.map(p => p.tipo)] } });
   } finally {
@@ -5660,11 +5844,27 @@ function pararAlarme() {
   document.getElementById('alarmeAtivo')?.remove();
 }
 
+/* Voz do próprio aparelho: não usa internet nem arquivo de áudio */
+const temVoz = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+function falar(texto, volume = 1) {
+  if (!temVoz()) return false;
+  const u = new SpeechSynthesisUtterance(texto);
+  const vozes = speechSynthesis.getVoices();
+  const voz = vozes.find(v => /^pt[-_]BR/i.test(v.lang) && v.localService) || vozes.find(v => /^pt[-_]BR/i.test(v.lang)) || vozes.find(v => /^pt/i.test(v.lang));
+  if (voz) u.voice = voz;
+  u.lang = voz ? voz.lang : 'pt-BR';
+  u.volume = Math.min(1, Math.max(0, volume));
+  speechSynthesis.speak(u);
+  return true;
+}
+const SOM_ANTES_DA_VOZ = 2.5;
 /* opts: { som (configuração a usar no lugar da salva), buffer (arquivo já decodificado), duracao (s), titulo } */
 async function tocarAlarme(opts = {}) {
   pararAlarme();
   const som = { ...somDe(opts.som ? null : await obterConfig()), ...(opts.som || {}) };
-  const dur = Math.max(1, opts.duracao || som.duracao);
+  const comVoz = !!som.voz && !!opts.fala && temVoz();
+  const durTotal = Math.max(comVoz ? 12 : 1, opts.duracao || som.duracao);
+  const dur = comVoz ? SOM_ANTES_DA_VOZ : durTotal;   /* som curto antes, para a fala ser ouvida */
   let fonte = som.fonte;
   desbloquearAudio();
   if (fonte === 'sistema' && !('Notification' in window && Notification.permission === 'granted')) fonte = 'alarme';
@@ -5714,8 +5914,9 @@ async function tocarAlarme(opts = {}) {
     vibrar();
     timers.push(setInterval(vibrar, 1500));
   }
-  const parar = () => { timers.forEach(t => { clearInterval(t); clearTimeout(t); }); nos.forEach(n => { try { n.stop(); } catch { /* já parou */ } }); };
-  timers.push(setTimeout(pararAlarme, dur * 1000 + 100));
+  const parar = () => { timers.forEach(t => { clearInterval(t); clearTimeout(t); }); nos.forEach(n => { try { n.stop(); } catch { /* já parou */ } }); if (comVoz) speechSynthesis.cancel(); };
+  timers.push(setTimeout(pararAlarme, durTotal * 1000 + 100));
+  if (comVoz) [0, 5].forEach(t => timers.push(setTimeout(() => falar(opts.fala, som.volume), (dur + 0.3 + t) * 1000)));
   somAtivo = { parar };
   const faixa = h('div', { id: 'alarmeAtivo', role: 'alert' },
     h('div', { class: 'alarme-txt' }, h('strong', { text: opts.titulo || 'Alarme tocando' }),
@@ -5753,7 +5954,8 @@ async function verificarAlarmeSaida() {
     const batidas = await batidasDoDia(dia);
     if (!deveAlarmarSaida(batidas, cfg, dia, minutos(agoraHora()), jaTocou)) return;
     await salvar('config', { ...cfg, alarmeSaidaDia: { dia, tocou: true } });
-    await tocarAlarme({ titulo: 'Hora de se preparar para sair' });
+    const prevista = saidaPrevista(batidas, cfg, dia, minutos(agoraHora()));
+    await tocarAlarme({ titulo: 'Hora de se preparar para sair', fala: prevista ? `Saída prevista às ${prevista.cumprirHM.replace(':', ' e ')}. Prepare-se para bater a saída.` : 'Prepare-se para bater a saída.' });
     mostrarErro('Falta pouco para a saída. Bata a saída quando sair.');
     await notificar('Saída prevista', 'Falta pouco para a saída prevista. Bata a saída.', true);
   } finally {
@@ -5775,7 +5977,7 @@ async function verificarAlarmeRetorno() {
     const intervaloMin = jornadaDoDia(cfg, dia).intervaloMin;
     if (!deveAlarmarRetorno(batidas, intervaloMin, minutos(agoraHora()), jaTocou, temLancamento)) return;
     await salvar('config', { ...cfg, alarmeRetornoDia: { dia, tocou: true } });
-    await tocarAlarme({ titulo: 'Hora de voltar do intervalo' });
+    await tocarAlarme({ titulo: 'Hora de voltar do intervalo', fala: 'Hora de voltar do intervalo. Bata o retorno.' });
     mostrarErro('Hora de voltar do intervalo. Bata o retorno.');
     await notificar('Retorno do intervalo', 'Hora de voltar ao trabalho. Bata o retorno do intervalo.', true);
   } finally {
@@ -5808,10 +6010,11 @@ async function renderCalendario() {
   const dias = diasDoMes(mesCal);
   const celula = (d, classe) => {
     const feriado = feriadoDoDia(cfg, d, lancDia[d]);
+    const folga = feriado ? null : folgaDoDia(cfg, d);
     const marcas = d > hojeStr ? [] : marcasDoDia(porDia[d] || [], (lancDia[d] || []).filter(l => !l.nomeFeriado));
-    return h('button', { class: 'cal-cell ' + classe + (d === hojeStr ? ' hoje' : '') + (feriado ? ' feriado' : ''), type: 'button', ...(feriado ? { 'aria-label': `${Number(d.slice(8))}, feriado: ${feriado}` } : {}), onclick: () => abrirDiaCalendario(d) },
+    return h('button', { class: 'cal-cell ' + classe + (d === hojeStr ? ' hoje' : '') + (feriado ? ' feriado' : folga ? ' folga' : ''), type: 'button', ...(feriado || folga ? { 'aria-label': `${Number(d.slice(8))}, ${feriado ? `feriado: ${feriado}` : folga}` } : {}), onclick: () => abrirDiaCalendario(d) },
       h('div', { class: 'cal-dia', text: String(Number(d.slice(8))) }),
-      feriado ? h('div', { class: 'cal-fer', text: 'Feriado' }) : null,
+      feriado ? h('div', { class: 'cal-fer', text: 'Feriado' }) : folga ? h('div', { class: 'cal-fer', text: /f[eé]rias/i.test(folga) ? 'Férias' : 'Folga' }) : null,
       h('div', { class: 'dots' }, marcas.map(m => h('span', { class: 'dot ' + m }))));
   };
   /* Um bloco por mês do calendário, cada um com sua faixa e a semana alinhada, sem células vazias soltas */
@@ -5859,7 +6062,9 @@ async function abrirDiaCalendario(d) {
   const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
   const feriadoAuto = !lc.some(l => l.nomeFeriado) && feriadoDoDia(await obterConfig(), d);
   const motivoDe = b => b.motivoSaida || b.motivoEntrada || b.motivoFaltante || '';
+  const folga = folgaDoDia(await obterConfig(), d);
   const corpo = h('div', {},
+    folga ? h('div', { class: 'card' }, h('strong', { text: folga }), h('div', { class: 'muted', text: 'Dia sem jornada prevista.' })) : null,
     feriadoAuto ? h('div', { class: 'card' }, h('strong', { text: `Feriado: ${feriadoAuto}` }), h('div', { class: 'muted', text: 'Dia sem jornada prevista.' })) : null,
     lc.length ? h('div', { class: 'muted', text: 'Lançamentos' }) : null,
     lc.map(l => cartaoLancamento(l, justs)),
@@ -5884,6 +6089,7 @@ let exemploGaragem = null;   /* viagens fictícias, só na memória, para ver a 
 let mesViagens = cicloDe(hoje());
 const corridasGaragem = () => {
   if (exemploGaragem) return exemploGaragem.runs;
+  if (DEMO) return null;
   try {
     const d = JSON.parse(localStorage.getItem(CHAVE_GARAGEM) || 'null');
     if (!d) return null;
@@ -6269,7 +6475,7 @@ function abrirDrawer(aberto) { document.getElementById('drawer').classList.toggl
 document.getElementById('btnMenu').addEventListener('click', () => abrirDrawer(true));
 document.getElementById('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') abrirDrawer(false); });
 document.querySelectorAll('#drawer button[data-tela]').forEach(b => b.addEventListener('click', () => { abrirDrawer(false); fecharSheetSeAberto(); mostrarTela(b.dataset.tela); }));
-[['menuSelo', abrirSelo], ['menuAgenda', abrirAgenda], ['menuConferir', abrirConferidor]].forEach(([id, fn]) => document.getElementById(id).addEventListener('click', () => { abrirDrawer(false); fn(); }));
+[['menuSelo', abrirSelo], ['menuAgenda', abrirAgenda], ['menuConferir', abrirConferidor], ['menuSinc', abrirSincronia], ['menuDemo', () => (DEMO ? sairDemo() : abrirDemo())]].forEach(([id, fn]) => document.getElementById(id).addEventListener('click', () => { abrirDrawer(false); fn(); }));
 
 /* ---------- Inicialização ---------- */
 document.getElementById('camera').addEventListener('change', async e => {
@@ -6286,6 +6492,33 @@ document.getElementById('camera').addEventListener('change', async e => {
     mostrarErro('Não foi possível ler a foto. Tente novamente.');
   }
 });
+
+async function semearDemo() {
+  if (!DEMO || db.name !== 'ponto-demo') return;
+  const cfg0 = await obterConfig();
+  if (cfg0.demoDia === hoje()) return;
+  const nomes = ['batidas', 'fotos', 'lancamentos', 'auditoria', 'cadeia', 'fechamentos', 'viagens'];
+  const tx = db.transaction(nomes, 'readwrite');
+  nomes.forEach(n => tx.objectStore(n).clear());
+  await new Promise((ok, erro) => { tx.oncomplete = ok; tx.onerror = () => erro(tx.error); });
+  await salvar('config', { ...semExcecoesAuto(cfg0), excecoes: [], selos: [], demoDia: hoje(), nomeRelatorio: 'Pessoa de Exemplo', ultimoBackupDia: hoje(), feriados: { ativo: true } });
+  const cfg = await obterConfig();
+  let semente = 7;
+  const varia = n => { semente = (semente * 1103515245 + 12345) % 2147483648; return semente % n; };
+  const hms = m => `${p2(Math.floor(m / 60))}:${p2(m % 60)}:${p2(varia(60))}`;
+  let n = 0;
+  for (let i = 75; i >= 1; i--) {
+    const data = addDiasISO(hoje(), -i), { jornada } = jornadaDoDia(cfg, data);
+    if (!jornada) continue;
+    if (i === 33) { await salvar('lancamentos', { id: 'demo-atestado', data, justificativaId: 'just-atestado', descricao: 'Exemplo', minutosCompensados: 0, criadoEm: new Date().toISOString(), anexos: [] }); continue; }
+    const ini = minutos(jornada[0]) - 9 + varia(14), alm = 12 * 60 + varia(12), fim = minutos(jornada[1]) + varia(5) * 9;
+    const horas = [ini, alm, alm + 60 + varia(4), fim];
+    const quantas = i === 5 ? 3 : 4;
+    for (let k = 0; k < quantas; k++) await gravarBatida({ id: `demo-${n++}`, data, hora: hms(horas[k]), tipo: SEQ[k].id, origem: 'manual', foto: null, justificativaId: null, observacao: '', criadoEm: new Date().toISOString() });
+  }
+}
+const abrirDemo = () => { location.href = `${location.pathname}?demo=1`; };
+const sairDemo = () => { location.href = location.pathname; };
 
 /* Gerado no próprio aparelho, sem arquivo. Se o navegador bloquear o som sem toque,
    ele sai no primeiro toque na tela. */
@@ -6366,6 +6599,10 @@ function somAbertura() {
   window.addEventListener('resize', () => { if (camStream) posicionarMoldura(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) fecharCamera(); });
   document.addEventListener('visibilitychange', async () => { if (!document.hidden && await sincronizarViagens().catch(() => 0) && document.body.dataset.tela === 'viagens') renderViagens(); });
+  if (DEMO) {
+    document.querySelector('main').prepend(h('div', { class: 'card demo-faixa' }, h('div', {}, h('strong', { text: 'Demonstração' }), h('div', { class: 'muted', text: 'Dados fictícios. Seus registros não são alterados.' })), h('button', { class: 'btn sec auto', type: 'button', text: 'Sair', onclick: sairDemo })));
+    await semearDemo();
+  }
   await migrarLivro().catch(() => {});
   await sincronizarViagens().catch(() => {});
   await garantirCopiaDiaria().catch(() => {});
@@ -6379,7 +6616,7 @@ function somAbertura() {
     const btnB = document.getElementById('btnBater');
     btnB.classList.add('destaque');
     btnB.scrollIntoView({ block: 'center' });
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', location.pathname + (DEMO ? '?demo=1' : ''));
   }
   document.getElementById('versaoCab').textContent = `Versão ${VERSAO_APP}`;
   /* Tic-tac ao abrir e ao voltar depois de um minuto ou mais (não repete na ida rápida à câmera) */

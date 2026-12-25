@@ -13,7 +13,7 @@ const regras = html.match(/\/\*REGRAS-INICIO\*\/([\s\S]*?)\/\*REGRAS-FIM\*\//)[1
 const func = html.match(/\/\*FUNC-INICIO\*\/([\s\S]*?)\/\*FUNC-FIM\*\//)[1];
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(regras + func + '\n;globalThis.T = { saidaPrevista, saidaComBanco, projetarVencimentos, pascoa, feriadosNacionais, listaFeriados, excecoesDeFeriados, comFeriados, semExcecoesAuto, avisosDeBatida, lerHM, compararFechamento, mesFechadoEm, calcularDia, addDiasISO, codigoDoSelo, textoDoSelo, lerSelo, conferirSelo, seloPendente, vencimentosDoBanco, eventoDeVencimento, linkGoogleAgenda, gerarICS, novaEntrada, verificarLivro };', ctx);
+vm.runInContext(regras + func + '\n;globalThis.T = { saidaPrevista, saidaComBanco, projetarVencimentos, pascoa, feriadosNacionais, listaFeriados, excecoesDeFeriados, comFeriados, semExcecoesAuto, avisosDeBatida, lerHM, compararFechamento, mesFechadoEm, calcularDia, addDiasISO, codigoDoSelo, textoDoSelo, lerSelo, conferirSelo, seloPendente, vencimentosDoBanco, eventoDeVencimento, linkGoogleAgenda, gerarICS, lerICS, incluirPeriodo, periodosDaConfig, dadosGraficoMes, markupSaldo, markupBarras, diasDoPeriodo, novaEntrada, verificarLivro };', ctx);
 const T = ctx.T;
 const puro = o => JSON.parse(JSON.stringify(o));
 
@@ -423,4 +423,25 @@ test('ICS: escapa texto, dobra linhas em 75 octetos e termina no dia seguinte', 
   assert.ok(s.includes('DTEND;VALUE=DATE:20270101')); assert.ok(s.includes('Férias\\; praia\\, sol')); assert.ok(s.includes('l1\\nl2'));
   s.split('\r\n').forEach(l => assert.ok(Buffer.byteLength(l) <= 75, l));
   assert.ok(T.linkGoogleAgenda({ data: '2026-12-31', titulo: 'a&b' }).includes('text=a%26b&dates=20261231/20270101'));
+});
+
+test('férias: lê .ics (fim exclusivo, linha dobrada, evento com hora ignorado) e inclui sem trocar exceção existente', () => {
+  const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270104\r\nDTEND;VALUE=DATE:20270109\r\nSUMMARY:Férias\\, pr\r\n aia\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20270104T120000Z\r\nSUMMARY:Reunião\r\nEND:VEVENT\r\nEND:VCALENDAR';
+  const l = puro(T.lerICS(ics));
+  assert.deepEqual(l, [{ nome: 'Férias, praia', de: '2027-01-04', ate: '2027-01-08', repete: false }]);
+  const r = puro(T.incluirPeriodo([{ data: '2027-01-05', jornada: ['08:00', '12:00'] }, { data: '2027-01-06', jornada: null, auto: true }], { id: 'p1', ...l[0] }));
+  assert.equal(r.incluidos, 4); assert.equal(r.mantidos, 1);
+  assert.deepEqual(r.excecoes.find(e => e.data === '2027-01-05').jornada, ['08:00', '12:00']);
+  assert.deepEqual(puro(T.periodosDaConfig(r.excecoes)), [{ id: 'p1', nome: 'Férias, praia', de: '2027-01-04', ate: '2027-01-08', dias: 4 }]);
+  const volta = puro(T.lerICS(T.gerarICS([{ uid: 'a', data: '2027-01-04', ate: '2027-01-08', titulo: 'Férias; x' }], '20261225T000000Z')));
+  assert.equal(volta[0].ate, '2027-01-08'); assert.equal(volta[0].nome, 'Férias; x');
+  assert.equal(T.diasDoPeriodo('2027-01-01', '2030-01-01').length, 61);
+});
+
+test('gráficos seguem o ciclo 21 a 20: linha sempre avança e o eixo começa no dia 21', () => {
+  const g = T.dadosGraficoMes('2026-12', cfg, [], '2026-12-20');
+  const xs = T.markupSaldo(g).match(/points="([^"]+)"/)[1].split(' ').map(p => Number(p.split(',')[0]));
+  assert.equal(xs.length, 30);
+  xs.slice(1).forEach((v, i) => assert.ok(v > xs[i]));
+  [T.markupSaldo(g), T.markupBarras(g)].forEach(m => assert.equal(m.match(/text-anchor="middle">(\d+)</)[1], '21'));
 });
