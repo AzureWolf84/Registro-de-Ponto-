@@ -592,6 +592,24 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
 .rp-vel button{min-height:44px;border-radius:12px;border:2px solid rgba(96,180,255,.6);background:rgba(4,14,48,.8);color:#fff;font:700 15px inherit;font-family:inherit}
 .rp-vel button[aria-pressed=true]{background:var(--grad-prim);color:#3a2400}
 .rp-seek{width:100%;height:40px;padding:0}
+/* ---------- Computador: barra lateral e conteúdo mais largo ---------- */
+@media (min-width:960px){
+  :root{--nav-h:0px;--lado:210px}
+  header{background:linear-gradient(90deg,#0a2a8a,rgba(10,42,138,0)) calc(100% - 100px) 0/120px 100% no-repeat,url('cab-porto.webp') right -18px center/auto 100% no-repeat,linear-gradient(90deg,#08206e,#0a2a8a 75%)}
+  .hero-foto{-webkit-mask-image:linear-gradient(90deg,transparent,#000 35%,#000 80%,transparent);mask-image:linear-gradient(90deg,transparent,#000 35%,#000 80%,transparent)}
+  nav{top:calc(var(--cab-h) + var(--seg-topo));right:auto;width:var(--lado);height:auto;flex-direction:column;gap:8px;padding:34px 12px 20px;background:linear-gradient(180deg,rgba(6,26,82,.94),rgba(3,13,46,.94));border-right:var(--borda-neon);box-sizing:border-box}
+  nav::before,nav::after,nav button + button::before{display:none}
+  nav button{flex:none;flex-direction:row;justify-content:flex-start;gap:14px;padding:14px 16px;font-size:17px;border-radius:16px}
+  nav button.ativo{border-radius:16px}
+  nav button.ativo::after{left:0;right:auto;top:18%;bottom:18%;width:4px;height:auto}
+  nav button:hover:not(.ativo),.btn:hover{filter:brightness(1.15)}
+  main{max-width:1000px;margin:0 0 0 max(var(--lado),calc(var(--lado) + (100vw - var(--lado) - 1000px) / 2));padding:28px 28px 40px}
+  .sheet{left:var(--lado);bottom:0}
+  .box{max-width:680px}
+  #alarmeAtivo{left:calc(var(--lado) + 12px)}
+  #t-inicio:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 22px;align-items:start}
+  #lembreteBackup,#migracao,#heroCard,#t-inicio .progresso,#t-inicio .faixa,#t-inicio .erro{grid-column:1 / -1}
+}
 </style>
 </head>
 <body>
@@ -694,6 +712,9 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
   <button type="button" data-tela="viagens">Viagens</button>
   <button type="button" data-tela="lancamentos">Lançamentos</button>
   <button type="button" data-tela="justificativas">Justificativas</button>
+  <button type="button" id="menuSelo">Selo semanal</button>
+  <button type="button" id="menuAgenda">Agenda</button>
+  <button type="button" id="menuConferir">Conferir código</button>
 </div></div>
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="galeria" accept="image/*" hidden>
@@ -2028,6 +2049,65 @@ const decRuas = (nome, j) => {
     return { classe, nome: j.n[ni] || '', pts };
   }).filter(r => r.pts.length > 1);
 };
+/* Selo: resume o livro encadeado num código que pode ser datado por terceiro (ex.: e-mail para si mesmo). */
+const DIAS_SELO = 7;
+const codigoDoSelo = e => `RP1-${e.seq}-${e.hash}`;
+const textoDoSelo = s => [
+  'SELO DO REGISTRO DE PONTO', '',
+  `Código: RP1-${s.seq}-${s.hash}`,
+  `Data no aparelho: ${s.em}`,
+  `Batidas registradas até aqui: ${s.batidas}`, '',
+  'O código resume o livro de registros até este ponto. Não contém horários nem fotos.',
+  'Guarde este e-mail: a data de recebimento mostra que os registros já existiam neste dia.'
+].join('\n');
+const lerSelo = t => { const m = String(t || '').match(/RP1-(\d+)-([0-9a-f]{64})/i); return m ? { seq: Number(m[1]), hash: m[2].toLowerCase() } : null; };
+/* O selo só vale se a entrada citada continuar igual E a cadeia até ela estiver íntegra. */
+const conferirSelo = (selo, entradas, quebra) => {
+  const e = entradas.find(x => x.seq === selo.seq);
+  if (!e) return { ok: false, motivo: 'o livro deste aparelho não tem o registro citado no selo' };
+  if (e.hash !== selo.hash) return { ok: false, motivo: 'o registro citado no selo é diferente do que está neste aparelho' };
+  if (quebra && quebra.seq <= selo.seq) return { ok: false, motivo: `o livro está quebrado no registro nº ${quebra.seq}` };
+  return { ok: true, em: e.em, seq: e.seq, depois: entradas.filter(x => x.seq > selo.seq).length };
+};
+const seloPendente = (selos, hojeStr) => { const u = (selos || []).at(-1); return !u || diasEntre(u.dia, hojeStr) >= DIAS_SELO; };
+
+/* Todos os vencimentos futuros do banco, pela mesma conta de calcularSaldoBanco. */
+const vencimentosDoBanco = (creditos, compensacoes, prazoMeses, hojeStr, debitos = []) => {
+  const ymHoje = cicloDe(hojeStr), out = [];
+  let ant = calcularSaldoBanco(creditos, compensacoes, prazoMeses, ymHoje, debitos).expirados;
+  for (let k = 1; k <= prazoMeses + 2; k++) {
+    const ym = shiftMes(ymHoje, k);
+    const exp = calcularSaldoBanco(creditos, compensacoes, prazoMeses, ym, debitos).expirados;
+    if (exp > ant) out.push({ min: exp - ant, usarAte: fimCiclo(shiftMes(ym, -1)) });
+    ant = exp;
+  }
+  return out;
+};
+const ANTECEDENCIA_BANCO = 15;
+/* Evento de dia inteiro. O aviso do banco cai 15 dias antes do prazo, ou amanhã se já estiver mais perto. */
+const eventoDeVencimento = (v, hojeStr) => {
+  const antes = addDiasISO(v.usarAte, -ANTECEDENCIA_BANCO), amanha = addDiasISO(hojeStr, 1);
+  const data = antes > hojeStr ? antes : amanha < v.usarAte ? amanha : v.usarAte;
+  return { uid: `banco-${v.usarAte}`, data, titulo: `Banco de horas: usar ${hhmm(v.min)} até ${v.usarAte.split('-').reverse().join('/')}`, texto: 'Aviso criado pelo app Registro de Ponto.' };
+};
+const semTraco = d => d.replace(/-/g, '');
+const linkGoogleAgenda = ev => `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(ev.titulo)}&dates=${semTraco(ev.data)}/${semTraco(addDiasISO(ev.data, 1))}&details=${encodeURIComponent(ev.texto || '')}`;
+const escICS = t => String(t).replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
+/* RFC 5545: linhas com no máximo 75 octetos, continuação começando por espaço */
+const dobrarICS = l => {
+  const partes = []; let atual = '', n = 0;
+  for (const c of l) {
+    const cp = c.codePointAt(0), t = cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+    if (n + t > 74) { partes.push(atual); atual = ' '; n = 1; }
+    atual += c; n += t;
+  }
+  partes.push(atual);
+  return partes.join('\r\n');
+};
+const gerarICS = (eventos, carimbo) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Registro de Ponto//PT-BR', 'CALSCALE:GREGORIAN',
+  ...eventos.flatMap(ev => ['BEGIN:VEVENT', `UID:${ev.uid}@registro-de-ponto`, `DTSTAMP:${carimbo}`, `DTSTART;VALUE=DATE:${semTraco(ev.data)}`,
+    `DTEND;VALUE=DATE:${semTraco(addDiasISO(ev.data, 1))}`, `SUMMARY:${escICS(ev.titulo)}`, `DESCRIPTION:${escICS(ev.texto || '')}`, 'CLASS:PRIVATE', 'TRANSP:TRANSPARENT', 'END:VEVENT']),
+  'END:VCALENDAR'].map(dobrarICS).join('\r\n') + '\r\n';
 /*FUNC-FIM*/
 
 
@@ -2419,7 +2499,11 @@ async function renderInicio() {
     lembrar ? h('div', { class: 'card' },
       h('strong', { text: 'Faça um backup' }),
       h('div', { class: 'muted', text: cfg.ultimoBackupDia ? `Último backup: ${formatarData(cfg.ultimoBackupDia)}` : 'Nenhum backup feito ainda.' }),
-      h('button', { class: 'btn prim', text: 'Fazer backup', onclick: abrirEnvioBackup })) : null
+      h('button', { class: 'btn prim', text: 'Fazer backup', onclick: abrirEnvioBackup })) : null,
+    cfg.emailSelo && temDados && seloPendente(cfg.selos, hoje()) ? h('div', { class: 'card' },
+      h('strong', { text: 'Selo da semana' }),
+      h('div', { class: 'muted', text: `Último selo: ${cfg.selos?.length ? formatarData(cfg.selos.at(-1).dia) : 'nenhum'}` }),
+      h('button', { class: 'btn prim', type: 'button', text: 'Criar selo', onclick: abrirSelo })) : null
   ].filter(Boolean));
 
   const est = await estadoBanco(cfg);
@@ -2832,6 +2916,9 @@ const pintarCartao = (ctx, d, logo, fotos, dataExtenso, geradoEm, final, fundo, 
   alinhar('left');
   return y + 196;
 };
+const codigoCurto = async v => { const x = (await sha256Hex(JSON.stringify(v))).slice(0, 8).toUpperCase(); return `${x.slice(0, 4)}-${x.slice(4)}`; };
+const codigoDoDia = (dia, batidas) => codigoCurto([dia, ...batidas.map(b => [b.id, b.hora, b.tipo])]);
+const codigoDaBatida = b => codigoCurto([b.id, b.data, b.hora, b.tipo]);
 async function gerarCartao(dia, formato) {
   const cfg = await obterConfig();
   const batidas = await listarStore('batidas');
@@ -2846,8 +2933,7 @@ async function gerarCartao(dia, formato) {
   }
   const logo = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = LOGO_CARTAO_DATA; });
   const fundo = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = FUNDO_CARTAO_DATA; });
-  const hash = (await sha256Hex(JSON.stringify([dia, ...d.batidas.map(b => [b.id, b.hora, b.tipo])]))).slice(0, 8).toUpperCase();
-  const codigo = `${hash.slice(0, 4)}-${hash.slice(4)}`;
+  const codigo = await codigoDoDia(dia, d.batidas);
   const [ano, mes, dd] = dia.split('-').map(Number);
   const dataExtenso = capInicio(new Date(ano, mes - 1, dd).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }));
   const agora = new Date();
@@ -2954,8 +3040,7 @@ async function gerarCartaoBatida(nova) {
   const foto = blobFoto ? await createImageBitmap(blobFoto) : null;
   const carregar = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
   const logo = await carregar(LOGO_CARTAO_DATA), fundo = await carregar(FUNDO_CARTAO_DATA);
-  const hash = (await sha256Hex(JSON.stringify([nova.id, nova.data, nova.hora, nova.tipo]))).slice(0, 8).toUpperCase();
-  const codigo = `${hash.slice(0, 4)}-${hash.slice(4)}`;
+  const codigo = await codigoDaBatida(nova);
   const [ano, mes, dd] = nova.data.split('-').map(Number);
   const [semana, resto] = capInicio(new Date(ano, mes - 1, dd).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })).split(', ');
   const agora = new Date(), dois = n => String(n).padStart(2, '0');
@@ -4515,6 +4600,7 @@ const blocoIntegridade = () => {
     status,
     h('button', { class: 'btn sec ico-btn', type: 'button', style: 'margin-top:8px', onclick: () => rodar().catch(e => erroSheet(String(e.message || e))) }, icone('confere'), h('span', { text: 'Verificar integridade' })),
     h('button', { class: 'btn amarelo ico-btn', type: 'button', style: 'margin-top:8px', onclick: () => abrirPacoteProva() }, icone('pasta'), h('span', { text: 'Pacote de prova (ZIP)' })),
+    h('button', { class: 'btn sec ico-btn', type: 'button', style: 'margin-top:8px', onclick: abrirSelo }, icone('cadeado'), h('span', { text: 'Selo semanal' })),
     saida);
 };
 
@@ -4538,6 +4624,7 @@ async function abrirPacoteProva() {
     const arquivos = [];
     const add = (nome, texto) => arquivos.push({ nome, dados: enc.encode(texto) });
     add('batidas.json', JSON.stringify(batidas, null, 1));
+    if (cfg.selos?.length) add('selos.txt', cfg.selos.map(s => `${s.em} · ${codigoDoSelo(s)} · ${s.batidas} batidas · ${s.como}`).join('\n') + '\n');
     add('livro-encadeado.json', JSON.stringify(livro, null, 1));
     add('historico-de-alteracoes.json', JSON.stringify(audit, null, 1));
     add('lancamentos.json', JSON.stringify(lancs, null, 1));
@@ -4568,6 +4655,110 @@ async function abrirPacoteProva() {
     campo('De', de), campo('Até', ate),
     h('label', { class: 'cfg-campo' }, comFotos, h('span', { text: ' Incluir fotos' })),
     h('button', { class: 'btn prim ico-btn', type: 'button', style: 'margin-top:10px', onclick: () => gerar().catch(e => erroSheet(String(e.message || e))) }, icone('pasta'), h('span', { text: 'Gerar ZIP' }))), 'pasta');
+}
+
+/* ---------- Selo semanal, conferência de código e agenda ---------- */
+async function abrirSelo() {
+  const cfg = await obterConfig();
+  const selos = cfg.selos || [];
+  const email = h('input', { type: 'email', autocomplete: 'email', placeholder: 'seu e-mail', value: cfg.emailSelo || '' });
+  const criar = async () => {
+    const ult = await ultimaEntradaLivro();
+    if (!ult) { erroSheet('Ainda não há batidas para selar.'); return null; }
+    const integ = await verificarIntegridade();
+    if (integ.quebra) { erroSheet('O livro de registros está quebrado. Veja "Verificar integridade" em Relatórios e backup antes de criar o selo.'); return null; }
+    const selo = { em: new Date().toISOString(), dia: hoje(), seq: ult.seq, hash: ult.hash, batidas: (await todasBatidas()).length };
+    return selo;
+  };
+  const guardar = async (selo, como) => {
+    const c = await obterConfig();
+    await salvar('config', { ...c, emailSelo: email.value.trim() || c.emailSelo || '', selos: [...(c.selos || []), { ...selo, como }] });
+    await auditar('exportou', 'selo', String(selo.seq), como);
+    await renderInicio();
+    await abrirSelo();
+  };
+  const porEmail = async () => {
+    erroSheet('');
+    const para = email.value.trim();
+    if (!para || !email.checkValidity()) return erroSheet('Digite o seu e-mail.');
+    const selo = await criar(); if (!selo) return;
+    const a = h('a', { href: `mailto:${encodeURIComponent(para).replace('%40', '@')}?subject=${encodeURIComponent(`Selo do Registro de Ponto ${fmtDataBR(selo.dia)}`)}&body=${encodeURIComponent(textoDoSelo(selo).replace(/\n/g, '\r\n'))}` });
+    a.click();
+    await guardar(selo, 'e-mail');
+  };
+  const outroApp = async () => {
+    erroSheet('');
+    const selo = await criar(); if (!selo) return;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Selo do Registro de Ponto', text: textoDoSelo(selo) });
+      else if (!await baixar(`selo-ponto-${selo.dia}.txt`, textoDoSelo(selo), 'text/plain')) return;
+    } catch (err) { if (err?.name !== 'AbortError') erroSheet('O aparelho não aceitou o compartilhamento.'); return; }
+    await guardar(selo, 'outro app');
+  };
+  abrirSheet('Selo semanal', h('div', {},
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('cadeado'), 'Novo selo'),
+      h('div', { class: 'muted', text: 'Envie para o seu próprio e-mail. Vai só um código, a data e a quantidade de batidas: sem horários e sem fotos. A data de recebimento mostra que os registros já existiam naquele dia.' }),
+      campo('Seu e-mail', email),
+      h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => porEmail().catch(e => erroSheet(String(e.message || e))) }, icone('nuvem'), h('span', { text: 'Criar e abrir o e-mail' })),
+      h('button', { class: 'btn sec', type: 'button', text: 'Usar outro app', onclick: () => outroApp().catch(e => erroSheet(String(e.message || e))) }),
+      h('div', { class: 'muted', style: 'margin-top:8px', text: 'O app não consegue ver se o e-mail saiu. Toque em enviar no seu aplicativo de e-mail.' })),
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('historico'), `Selos criados: ${selos.length}`),
+      ...(selos.length ? selos.slice(-12).reverse().map(s => h('div', { class: 'proj-linha' }, h('span', { text: `${fmtDataBR(s.dia)} · ${s.batidas} batidas` }), h('b', { text: s.como }))) : [h('div', { class: 'muted', text: 'Nenhum selo ainda.' })]),
+      h('button', { class: 'btn sec ico-btn', type: 'button', style: 'margin-top:10px', onclick: abrirConferidor }, icone('confere'), h('span', { text: 'Conferir código' })))), 'cadeado');
+}
+
+function abrirConferidor() {
+  const txt = h('textarea', { rows: '4', autocapitalize: 'characters', placeholder: 'Cole o texto do selo, ou o código do cartão (ex.: 1A2B-3C4D)' });
+  const saida = h('div', {});
+  const mostrar = (ok, ...linhas) => saida.replaceChildren(h('div', { class: 'sec-card' },
+    h('div', { class: ok ? 'tag ok-tag' : 'tag alerta', text: ok ? 'Confere' : 'Não confere' }), ...linhas.map(t => h('div', { class: 'muted', style: 'margin-top:8px', text: t }))));
+  const conferir = async () => {
+    erroSheet('');
+    saida.replaceChildren();
+    const selo = lerSelo(txt.value);
+    if (selo) {
+      const r = conferirSelo(selo, await listarStore('cadeia'), (await verificarIntegridade()).quebra);
+      return r.ok ? mostrar(true, `Selo do registro nº ${r.seq}, feito em ${new Date(r.em).toLocaleString('pt-BR')}.`, `Nada mudou até esse ponto. Depois dele houve ${r.depois} registro(s) novo(s).`)
+        : mostrar(false, `Motivo: ${r.motivo}.`);
+    }
+    const m = txt.value.toUpperCase().match(/\b([0-9A-F]{4})-?([0-9A-F]{4})\b/);
+    if (!m) return erroSheet('Não reconheci o código. Cole o texto inteiro do selo ou o código de 8 caracteres do cartão.');
+    const cod = `${m[1]}-${m[2]}`;
+    const bat = await listarStore('batidas');
+    for (const b of bat) if ((await codigoDaBatida(b)) === cod) return mostrar(true, `Comprovante de ${nomeTipo(b.tipo)}, ${fmtDataBR(b.data)} às ${b.hora}.`);
+    const cfg = await obterConfig(), lancs = await listarStore('lancamentos');
+    for (const dia of [...new Set(bat.map(b => b.data))]) {
+      const d = montarDadosCartao(dia, cfg, bat, lancs, {});
+      if ((await codigoDoDia(dia, d.batidas)) === cod) return mostrar(true, `Cartão do dia ${fmtDataBR(dia)}, com ${d.batidas.length} batida(s).`);
+    }
+    mostrar(false, 'Nenhuma batida ou dia deste aparelho gera esse código. O cartão pode ser de outro aparelho, ou a batida foi alterada depois.');
+  };
+  abrirSheet('Conferir código', h('div', {},
+    h('div', { class: 'sec-card' },
+      h('div', { class: 'muted', text: 'Confirma se um selo, um cartão do dia ou um comprovante de batida ainda corresponde ao que está neste aparelho.' }),
+      campo('Código', txt),
+      h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => conferir().catch(e => erroSheet(String(e.message || e))) }, icone('confere'), h('span', { text: 'Conferir' }))),
+    saida), 'confere');
+}
+
+async function abrirAgenda() {
+  const cfg = await obterConfig();
+  const est = await estadoBanco(cfg);
+  const justs = Object.fromEntries((await listarStore('justificativas')).map(j => [j.id, j.nome]));
+  const banco = vencimentosDoBanco(est.creditos, est.compensacoes, cfg.prazoBancoMeses, hoje(), est.debitos).map(v => eventoDeVencimento(v, hoje()));
+  const lancs = (await listarStore('lancamentos')).filter(l => l.data >= hoje()).sort((a, b) => (a.data < b.data ? -1 : 1))
+    .map(l => ({ uid: `lanc-${l.id}`, data: l.data, titulo: `Ponto: ${tituloLanc(l, justs) || 'lançamento'}`, texto: 'Criado pelo app Registro de Ponto.' }));
+  const eventos = [...banco, ...lancs];
+  const linha = ev => h('div', { class: 'sec-card' },
+    h('strong', { text: ev.titulo }), h('div', { class: 'muted', text: `Na agenda em ${formatarData(ev.data)}` }),
+    h('a', { class: 'btn sec', style: 'display:block;text-align:center;text-decoration:none;box-sizing:border-box', href: linkGoogleAgenda(ev), target: '_blank', rel: 'noopener noreferrer', text: 'Pôr na Google Agenda' }));
+  const baixarTodos = () => baixar('registro-de-ponto.ics', gerarICS(eventos, new Date().toISOString().replace(/[-:]|\.\d+/g, '')), 'text/calendar;charset=utf-8');
+  abrirSheet('Agenda', h('div', {},
+    h('div', { class: 'muted', style: 'margin-bottom:10px', text: 'Vencimentos do banco de horas e lançamentos de hoje em diante. O título e a data só vão para o Google quando você tocar no botão e salvar.' }),
+    ...(eventos.length ? eventos.map(linha) : [h('div', { class: 'sec-card' }, h('div', { class: 'muted', text: 'Nada para pôr na agenda: nenhum crédito do banco a vencer e nenhum lançamento futuro.' }))]),
+    eventos.length > 1 ? h('button', { class: 'btn sec', type: 'button', text: 'Baixar todos (.ics)', onclick: baixarTodos }) : null), 'calendario');
 }
 
 /* ---------- Valor em R$ das horas ---------- */
@@ -6077,7 +6268,8 @@ document.querySelectorAll('nav button').forEach(b => b.addEventListener('click',
 function abrirDrawer(aberto) { document.getElementById('drawer').classList.toggle('aberto', aberto); }
 document.getElementById('btnMenu').addEventListener('click', () => abrirDrawer(true));
 document.getElementById('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') abrirDrawer(false); });
-document.querySelectorAll('#drawer button').forEach(b => b.addEventListener('click', () => { abrirDrawer(false); fecharSheetSeAberto(); mostrarTela(b.dataset.tela); }));
+document.querySelectorAll('#drawer button[data-tela]').forEach(b => b.addEventListener('click', () => { abrirDrawer(false); fecharSheetSeAberto(); mostrarTela(b.dataset.tela); }));
+[['menuSelo', abrirSelo], ['menuAgenda', abrirAgenda], ['menuConferir', abrirConferidor]].forEach(([id, fn]) => document.getElementById(id).addEventListener('click', () => { abrirDrawer(false); fn(); }));
 
 /* ---------- Inicialização ---------- */
 document.getElementById('camera').addEventListener('change', async e => {

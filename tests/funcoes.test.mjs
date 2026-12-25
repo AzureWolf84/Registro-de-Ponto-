@@ -13,7 +13,7 @@ const regras = html.match(/\/\*REGRAS-INICIO\*\/([\s\S]*?)\/\*REGRAS-FIM\*\//)[1
 const func = html.match(/\/\*FUNC-INICIO\*\/([\s\S]*?)\/\*FUNC-FIM\*\//)[1];
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(regras + func + '\n;globalThis.T = { saidaPrevista, saidaComBanco, projetarVencimentos, pascoa, feriadosNacionais, listaFeriados, excecoesDeFeriados, comFeriados, semExcecoesAuto, avisosDeBatida, lerHM, compararFechamento, mesFechadoEm, calcularDia, addDiasISO };', ctx);
+vm.runInContext(regras + func + '\n;globalThis.T = { saidaPrevista, saidaComBanco, projetarVencimentos, pascoa, feriadosNacionais, listaFeriados, excecoesDeFeriados, comFeriados, semExcecoesAuto, avisosDeBatida, lerHM, compararFechamento, mesFechadoEm, calcularDia, addDiasISO, codigoDoSelo, textoDoSelo, lerSelo, conferirSelo, seloPendente, vencimentosDoBanco, eventoDeVencimento, linkGoogleAgenda, gerarICS, novaEntrada, verificarLivro };', ctx);
 const T = ctx.T;
 const puro = o => JSON.parse(JSON.stringify(o));
 
@@ -386,4 +386,41 @@ test('viagens: posição interpolada no replay e área do mapa', () => {
   assert.ok(Math.abs((g.x1 - g.x0) / (g.y1 - g.y0) - 0.95) < 1e-6);
   assert.ok(puro(ctx.G.blocosDaArea(g)).length >= 1);
   assert.equal(ctx.G.decTrilha('').length, 0); assert.equal(ctx.G.decTrilha(null).length, 0);
+});
+
+test('selo: ida e volta pelo texto do e-mail; detecta alteração e entrada ausente', async () => {
+  const { createHash } = await import('node:crypto');
+  const sha = async v => createHash('sha256').update(v).digest('hex');
+  const l = []; for (let i = 1; i <= 4; i++) l.push(await T.novaEntrada(l.at(-1) || null, { acao: 'criou', batidaId: 'b' + i, dados: { hora: '08:0' + i } }, sha, '2026-12-0' + i));
+  const selo = { em: 'x', dia: '2026-12-02', batidas: 2, seq: l[1].seq, hash: l[1].hash };
+  const lido = T.lerSelo('> ' + T.textoDoSelo(selo).replace(/\n/g, '\r\n> '));
+  assert.deepEqual(puro(lido), { seq: 2, hash: l[1].hash });
+  const ok = T.conferirSelo(lido, l, null);
+  assert.equal(ok.ok, true); assert.equal(ok.depois, 2);
+  assert.equal(T.conferirSelo(lido, l, { seq: 2 }).ok, false);
+  assert.equal(T.conferirSelo(lido, l, { seq: 3 }).ok, true);
+  assert.equal(T.conferirSelo(lido, [l[0]], null).ok, false);
+  assert.equal(T.conferirSelo({ ...lido, hash: 'a'.repeat(64) }, l, null).ok, false);
+  assert.equal(T.lerSelo('qualquer coisa'), null);
+});
+test('selo: vence em 7 dias', () => {
+  assert.equal(T.seloPendente([], '2026-12-25'), true);
+  assert.equal(T.seloPendente([{ dia: '2026-12-19' }], '2026-12-25'), false);
+  assert.equal(T.seloPendente([{ dia: '2026-12-18' }], '2026-12-25'), true);
+});
+test('vencimentos: o primeiro é igual ao da projeção e a soma fecha com os créditos', () => {
+  const cred = [{ ym: '2026-10', min: 90 }, { ym: '2026-12', min: 45 }];
+  const v = puro(T.vencimentosDoBanco(cred, [], 6, '2026-12-25'));
+  const p = puro(T.projetarVencimentos(cred, [], 6, '2026-12-25')).proximo;
+  assert.equal(v.length, 2); assert.equal(v[0].min, p.min); assert.equal(v[0].usarAte, p.usarAte);
+  assert.equal(v[0].min + v[1].min, 135);
+  assert.equal(T.eventoDeVencimento({ min: 60, usarAte: '2027-05-20' }, '2026-12-25').data, '2027-05-05');
+  assert.equal(T.eventoDeVencimento({ min: 60, usarAte: '2026-12-30' }, '2026-12-25').data, '2026-12-26');
+  assert.equal(T.eventoDeVencimento({ min: 60, usarAte: '2026-12-25' }, '2026-12-25').data, '2026-12-25');
+});
+test('ICS: escapa texto, dobra linhas em 75 octetos e termina no dia seguinte', () => {
+  const s = T.gerarICS([{ uid: 'a', data: '2026-12-31', titulo: 'Férias; praia, sol ' + 'ção '.repeat(30), texto: 'l1\nl2' }], '20261225T000000Z');
+  assert.ok(s.includes('DTEND;VALUE=DATE:20270101')); assert.ok(s.includes('Férias\\; praia\\, sol')); assert.ok(s.includes('l1\\nl2'));
+  s.split('\r\n').forEach(l => assert.ok(Buffer.byteLength(l) <= 75, l));
+  assert.ok(T.linkGoogleAgenda({ data: '2026-12-31', titulo: 'a&b' }).includes('text=a%26b&dates=20261231/20270101'));
 });
