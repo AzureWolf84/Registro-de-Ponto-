@@ -1087,6 +1087,34 @@ const gerarCSV = (linhas, lancMes, justs) => {
   return out.join('\r\n');
 };
 
+/* Arquivo leve do ciclo para conferência fora do app. Sem fotos, anexos, relatos nem viagens. */
+const gerarCSVFechamento = (rel, info) => {
+  const p = rel.painel, out = [];
+  const linha = (...v) => out.push(v.map(escCSV).join(';'));
+  linha('FECHAMENTO DO PONTO');
+  info.forEach(([a, b]) => linha(a, b));
+  out.push('', 'TOTAIS');
+  linha('Horas trabalhadas', hhmm(p.trabalhadasMin));
+  linha('Horas extras', hhmm(p.extraMes));
+  linha('Créditos do banco no ciclo', fmtMin(p.bancoMes));
+  linha('Débitos no ciclo', hhmm(p.debitoMes || 0));
+  linha('Saldo atual do banco', fmtMin(rel.saldo));
+  linha('Dias completos', p.diasCompletos);
+  linha('Dias previstos', p.diasPrevistos);
+  linha('Faltas e ausências', p.faltas);
+  out.push('', 'DIAS');
+  linha('Data', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Débito', 'Justificativas');
+  rel.linhas.forEach(l => linha(l.data, l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.debito, l.justificativas));
+  out.push('', 'LANÇAMENTOS');
+  linha('Data', 'Tipo', 'Compensado', 'Quantidade de anexos');
+  rel.lancMes.forEach(l => linha(l.data, l.atipico ? `Dia atípico: ${l.atipico.motivo}` : l.nomeFeriado ? `Feriado: ${l.nomeFeriado}` : rel.justs[l.justificativaId] || '',
+    l.minutosCompensados ? hhmm(l.minutosCompensados) : '', l.anexos.length));
+  out.push('', 'ALERTAS');
+  linha('Data', 'Alerta');
+  p.alertas.forEach(a => linha(a.data, a.msg));
+  return out.join('\r\n');
+};
+
 const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const precisaLembreteBackup = (ultimoDia, lembreteDias, hojeStr, temDados) => {
   if (!temDados) return false;
@@ -4703,6 +4731,33 @@ async function abrirProjecao() {
   ), 'balanca');
 }
 
+/* Só sai do aparelho quando a pessoa toca no botão e escolhe o destino. */
+async function enviarFechamento(ym) {
+  erroSheet('');
+  const rel = await dadosRelatorio(ym);
+  if (!rel.linhas.length && !rel.lancMes.length) return erroSheet(`Não há registros em ${rotuloMes(ym)}.`);
+  const fechado = mesFechadoEm(await listarStore('fechamentos'), inicioCiclo(ym));
+  const nome = `ponto-fechamento-${ym}.csv`;
+  const texto = '\uFEFF' + gerarCSVFechamento(rel, [
+    ['Mês', ym], ['Início do ciclo', inicioCiclo(ym)], ['Fim do ciclo', fimCiclo(ym)],
+    ['Ciclo encerrado', hoje() > fimCiclo(ym) ? 'sim' : 'não'], ['Mês fechado no app', fechado ? 'sim' : 'não'],
+    ['Gerado em', new Date().toLocaleString('pt-BR')], ['Versão do app', VERSAO_APP]
+  ]);
+  const arq = new File([texto], nome, { type: 'text/csv' });
+  let como = 'compartilhado';
+  if (navigator.share && navigator.canShare?.({ files: [arq] })) {
+    try { await navigator.share({ files: [arq], title: nome }); }
+    catch (err) {
+      if (err?.name !== 'AbortError') erroSheet('O celular não aceitou o compartilhamento. Tente de novo ou use "Excel (CSV)" em Relatórios.');
+      return;
+    }
+  } else {
+    if (!await baixar(nome, texto, 'text/csv;charset=utf-8')) return;
+    como = 'salvo no aparelho';
+  }
+  await auditar('exportou', 'fechamento', ym, como);
+}
+
 async function abrirFechamento() {
   const hojeYM = cicloDe(hoje());
   const mes = h('input', { type: 'month', value: Number(hoje().slice(8, 10)) >= DIA_INICIO_CICLO ? shiftMes(hojeYM, -1) : hojeYM, max: hojeYM });
@@ -4795,7 +4850,12 @@ async function abrirFechamento() {
   mes.addEventListener('change', render);
   abrirSheet('Fechamento mensal', h('div', {},
     h('div', { class: 'muted', text: 'Confira o mês com o espelho da empresa e trave os registros. A reabertura exige motivo e fica no histórico.' }),
-    campo('Mês', mes), corpo), 'moedas');
+    campo('Mês', mes),
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('nuvem'), 'Conferência no Drive'),
+      h('div', { class: 'muted', text: 'Gera um arquivo leve com horários, totais, justificativas e alertas. Não leva fotos, anexos, relatos nem viagens. Só sai do aparelho quando você tocar e escolher o Drive.' }),
+      h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => (mes.value ? enviarFechamento(mes.value) : erroSheet('Escolha o mês.')) }, icone('nuvem'), h('span', { text: 'Enviar fechamento' }))),
+    corpo), 'moedas');
   await render();
 }
 
