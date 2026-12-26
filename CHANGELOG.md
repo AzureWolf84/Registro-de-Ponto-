@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.15.0 — 2026-12-26
+
+- Banco de horas calculado pela mesma regra do cartão de ponto da empresa: até 10 min por marcação não conta, no máximo 60 min por dia vão para o banco e o restante é hora extra. Intervalo menor que o previsto vira crédito. Os totais dos meses anteriores são recalculados.
+- Fechamento mensal: opção Acertos pelo cartão da empresa, que lê um arquivo de acertos, mostra cada mudança antes de gravar e cria uma cópia de segurança.
+
 ## v2.14.0 — 2026-12-26
 
 - Fechamento e relatório anual em Excel com painel, cartões, gráficos nativos, logotipo e impressão em A4. Dias úteis sem registro aparecem na tabela.
