@@ -463,3 +463,10 @@ test('análise: bate com o Painel, compara médias e respeita o ciclo', () => {
   assert.equal(tot.dias, 10); assert.equal(tot.trabalhadoMin, d.trabalhadoMin + n.trabalhadoMin);
   [[0], [0.4], [7], [187.3], [2100]].forEach(([m]) => assert.ok(!/NaN|undefined|Infinity/.test(T.markupAno([m, ...Array(11).fill(0)], 'x', 'h', 0))));
 });
+
+test('planilha: passo do eixo em horas inteiras e observação em uma linha', () => {
+  const src = html.match(/const passoHoras = .*\n/)[0] + html.match(/const umaLinha = .*\n/)[0];
+  const c = vm.createContext({}); vm.runInContext(src + ';globalThis.P = { passoHoras, umaLinha };', c);
+  [0.1, 4.47, 11.5, 147.1, 190, 2100].forEach(h => { const p = c.P.passoHoras([h / 24]) * 24; assert.ok(Math.abs(p - Math.round(p)) < 1e-9 && p * 5 >= h - 1e-9, `${h} -> ${p}`); });
+  assert.equal(c.P.umaLinha(' a\n\nb  c '), 'a / b c');
+});
