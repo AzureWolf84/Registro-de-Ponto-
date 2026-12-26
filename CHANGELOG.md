@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.13.0 — 2026-12-26
+
+- Análise: resumo escrito do ciclo com comparação ao anterior, painel do ano e viagens (tempo médio e km).
+
 ## v2.12.0 — 2026-12-25
 
 - Selo semanal: código enviado ao próprio e-mail, com data confirmada por terceiro, e tela para conferir selos e cartões.
