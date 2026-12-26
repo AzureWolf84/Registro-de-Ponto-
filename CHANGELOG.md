@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.14.0 — 2026-12-26
+
+- Fechamento e relatório anual em Excel com painel, cartões, gráficos nativos, logotipo e impressão em A4. Dias úteis sem registro aparecem na tabela.
+- CSV mais claro: datas brasileiras, dia da semana e uma observação por linha.
+
 ## v2.13.0 — 2026-12-26
 
 - Análise: resumo escrito do ciclo com comparação ao anterior, painel do ano e viagens (tempo médio e km).
