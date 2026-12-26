@@ -1074,6 +1074,19 @@ const gerarPainel = (ym, cfg, batidas, lancs, hojeStr, agoraMin) => {
 /* Relatórios, CSV, backup e lembrete (Etapa 5) */
 const COLECOES = ['batidas', 'justificativas', 'lancamentos', 'auditoria'];
 
+const umaLinha = t => String(t ?? '').replace(/\s*[\r\n]+\s*/g, ' / ').replace(/\s+/g, ' ').trim();
+/* Observações do dia, uma por item, com o tipo: é o que vai para a planilha */
+const notasDoDia = (bd, lancsDia, justs, excecoesDia) => {
+  const out = [], vistos = new Set();
+  const por = (tipo, texto) => { const t = umaLinha(texto), k = `${tipo}|${t}`; if (t && !vistos.has(k)) { vistos.add(k); out.push({ tipo, texto: t }); } };
+  bd.forEach(b => { if (b.motivoEntrada) por('Motivo da entrada', b.motivoEntrada); });
+  bd.forEach(b => { if (b.motivoSaida) por('Motivo da saída', b.motivoSaida); });
+  bd.filter(b => b.origem === 'faltante').forEach(b => por('Batida não feita', b.motivoFaltante));
+  bd.forEach(b => { if (b.justificativaId) por('Justificativa', justs[b.justificativaId]); });
+  lancsDia.forEach(l => por(l.nomeFeriado ? 'Feriado' : l.atipico ? 'Dia atípico' : 'Lançamento', l.nomeFeriado || (l.atipico ? l.atipico.motivo : justs[l.justificativaId])));
+  if (!lancsDia.some(l => l.nomeFeriado)) excecoesDia.forEach(e => por(e.auto ? 'Feriado' : 'Folga', e.nome));
+  return out;
+};
 const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
   const porDia = {};
   batidas.forEach(b => { if (dataNoCiclo(b.data, ym)) (porDia[b.data] ??= []).push(b); });
@@ -1105,6 +1118,8 @@ const montarLinhas = (ym, cfg, batidas, lancs, justs, hojeStr) => {
       extra: calc.extra ? fmtMin(calc.extra) : '',
       debito: calc.debito ? fmtMin(-calc.debito) : '',
       justificativas: [...new Set(nomes)].join(', '),
+      situacao: atipicoDoDia(cfg, d) ? 'Dia atípico' : calc.completo ? 'Completo' : bd.length ? 'Incompleto' : lancMes.some(l => l.data === d && l.nomeFeriado) || (cfg.excecoes || []).some(e => e.auto && e.nome && e.data === d) ? 'Feriado' : (cfg.excecoes || []).some(e => e.periodo && e.data === d) ? 'Folga' : 'Sem batida',
+      notas: notasDoDia(bd, lancMes.filter(l => l.data === d), justs, (cfg.excecoes || []).filter(e => e.nome && e.data === d)),
       minEntrada: p.entrada ? minutos(p.entrada.hora) : null,
       minSaidaInt: p.saida_intervalo ? minutos(p.saida_intervalo.hora) : null,
       minRetorno: p.retorno_intervalo ? minutos(p.retorno_intervalo.hora) : null,
@@ -1119,42 +1134,41 @@ const escCSV = v => {
   const s = String(v ?? '');
   return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-const gerarCSV = (linhas, lancMes, justs) => {
-  const out = [['Data', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Justificativas', 'Débito'].join(';')];
-  linhas.forEach(l => out.push([l.data, l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.justificativas, l.debito].map(escCSV).join(';')));
-  out.push('', 'LANÇAMENTOS', ['Data', 'Justificativa', 'Descrição', 'Anexos', 'Compensado'].join(';'));
-  lancMes.forEach(l => out.push([
-    l.data, justs[l.justificativaId] || '', l.descricao || '',
-    l.anexos.map(a => a.nome).join(' | '), l.minutosCompensados ? hhmm(l.minutosCompensados) : ''
-  ].map(escCSV).join(';')));
-  return out.join('\r\n');
-};
 
-/* Arquivo leve do ciclo para conferência fora do app. Sem fotos, anexos, relatos nem viagens. */
+/* CSV do ciclo: só texto, uma observação por linha, datas e horas que a planilha reconhece. Sem fotos, anexos, relatos nem viagens. */
+const DIA_CURTO = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const dataBR = d => d.split('-').reverse().join('/');
+const horasCSV = min => (min ? `${min < 0 ? '-' : ''}${Math.floor(Math.abs(min) / 60)}:${p2(Math.abs(min) % 60)}` : '');
+const nomeLancamento = (l, justs) => (l.atipico ? `Dia atípico: ${umaLinha(l.atipico.motivo)}` : l.nomeFeriado ? `Feriado: ${umaLinha(l.nomeFeriado)}` : justs[l.justificativaId] || '');
+const totaisFechamento = rel => [
+  ['Horas trabalhadas', rel.painel.trabalhadasMin, 'h', 'Soma dos dias com batidas completas'],
+  ['Horas extras', rel.painel.extraMes, 'h', 'O que passou de 60 min por entrada ou saída'],
+  ['Créditos do banco', rel.painel.bancoMes, 'h', 'Até 60 min por entrada antecipada ou saída tardia'],
+  ['Débitos', rel.painel.debitoMes || 0, 'd', 'Atrasos, saídas antecipadas e intervalo excedido'],
+  ['Saldo atual do banco', rel.saldo, 's', 'Posição de hoje, com todos os ciclos'],
+  ['Dias completos', rel.painel.diasCompletos, 'n', 'Dias com todas as batidas'],
+  ['Dias previstos', rel.painel.diasPrevistos, 'n', 'Dias com jornada, até hoje, no ciclo'],
+  ['Faltas e ausências', rel.painel.faltas, 'n', 'Só o que foi lançado como falta']
+];
 const gerarCSVFechamento = (rel, info) => {
-  const p = rel.painel, out = [];
+  const out = [];
   const linha = (...v) => out.push(v.map(escCSV).join(';'));
   linha('FECHAMENTO DO PONTO');
   info.forEach(([a, b]) => linha(a, b));
   out.push('', 'TOTAIS');
-  linha('Horas trabalhadas', hhmm(p.trabalhadasMin));
-  linha('Horas extras', hhmm(p.extraMes));
-  linha('Créditos do banco no ciclo', fmtMin(p.bancoMes));
-  linha('Débitos no ciclo', hhmm(p.debitoMes || 0));
-  linha('Saldo atual do banco', fmtMin(rel.saldo));
-  linha('Dias completos', p.diasCompletos);
-  linha('Dias previstos', p.diasPrevistos);
-  linha('Faltas e ausências', p.faltas);
+  totaisFechamento(rel).forEach(([n, v, t]) => linha(n, t === 'n' ? v : horasCSV(v) || '0:00'));
   out.push('', 'DIAS');
-  linha('Data', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Débito', 'Justificativas');
-  rel.linhas.forEach(l => linha(l.data, l.entrada, l.saidaInt, l.retorno, l.saida, l.trabalhado, l.banco, l.extra, l.debito, l.justificativas));
+  linha('Data', 'Dia', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Débito', 'Situação');
+  rel.linhas.forEach(l => linha(dataBR(l.data), DIA_CURTO[diaDaSemana(l.data)], l.entrada, l.saidaInt, l.retorno, l.saida, horasCSV(l.trabalhadoMin), horasCSV(l.bancoMin), horasCSV(l.extraMin), horasCSV(l.debitoMin), l.situacao));
+  out.push('', 'OBSERVAÇÕES');
+  linha('Data', 'Tipo', 'Texto');
+  rel.linhas.forEach(l => l.notas.forEach(n => linha(dataBR(l.data), n.tipo, n.texto)));
   out.push('', 'LANÇAMENTOS');
-  linha('Data', 'Tipo', 'Compensado', 'Quantidade de anexos');
-  rel.lancMes.forEach(l => linha(l.data, l.atipico ? `Dia atípico: ${l.atipico.motivo}` : l.nomeFeriado ? `Feriado: ${l.nomeFeriado}` : rel.justs[l.justificativaId] || '',
-    l.minutosCompensados ? hhmm(l.minutosCompensados) : '', l.anexos.length));
+  linha('Data', 'Tipo', 'Compensado', 'Anexos');
+  rel.lancMes.forEach(l => linha(dataBR(l.data), nomeLancamento(l, rel.justs), horasCSV(l.minutosCompensados), l.anexos.length));
   out.push('', 'ALERTAS');
   linha('Data', 'Alerta');
-  p.alertas.forEach(a => linha(a.data, a.msg));
+  rel.painel.alertas.forEach(a => linha(dataBR(a.data), a.msg));
   return out.join('\r\n');
 };
 
@@ -1552,7 +1566,38 @@ const zipStore = arquivos => {
   todos.forEach(b => { out.set(b, p); p += b.length; });
   return out;
 };
-const ESTILOS_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="[h]:mm"/><numFmt numFmtId="165" formatCode="hh:mm"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/></numFmts><fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F5EFF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF8A94A6"/></top><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+/* Estilos por nome. Cada um vira um <xf>; o índice sai da ordem da lista. */
+const { EST, ESTILOS_XML } = (() => {
+  const NUM = { horas: [164, '[h]:mm'], hora: [165, 'hh:mm'], data: [166, 'dd/mm/yyyy'], saldo: [167, '@'] };
+  const AZUL = 'FF0A2A8A', CLARO = 'FFEEF3FC', LINHA = 'FFD3DCEC', TEXTO = 'FF1B2540', CINZA = 'FF5B6785', VERDE = 'FF0B7A3B', VERM = 'FFC0281C', AMAR = 'FFFFF3CD', OURO = 'FFFFCC12';
+  const base = { dir: '', cor: TEXTO, tam: 10 };
+  const def = {
+    padrao: base,
+    titulo: { ...base, cor: 'FFFFFFFF', tam: 16, b: 1, fundo: AZUL, dir: 'left', recuo: 1 },
+    subtitulo: { ...base, cor: 'FFDBE6FF', tam: 10, fundo: AZUL, dir: 'left', recuo: 1 },
+    faixa: { ...base, fundo: OURO },
+    secao: { ...base, cor: AZUL, tam: 12, b: 1 },
+    cab: { ...base, cor: 'FFFFFFFF', b: 1, fundo: AZUL, dir: 'center', quebra: 1, borda: 1 },
+    rotulo: { ...base, b: 1, borda: 1, dir: 'left', recuo: 1 }, nota: { ...base, cor: CINZA, borda: 1, quebra: 1, dir: 'left', recuo: 1 }, vazio: { ...base, cor: CINZA },
+    kHoras: { ...base, tam: 13, b: 1, num: 'horas', dir: 'right', recuo: 1, borda: 1 }, kDeb: { ...base, tam: 13, b: 1, cor: VERM, num: 'horas', dir: 'right', recuo: 1, borda: 1 }, kNum: { ...base, tam: 13, b: 1, dir: 'right', recuo: 1, borda: 1 },
+    total: { ...base, b: 1, fundo: 'FFD9E4FA', borda: 2, dir: 'left', recuo: 1 }, totalN: { ...base, b: 1, fundo: 'FFD9E4FA', borda: 2, dir: 'center' }, totalH: { ...base, b: 1, fundo: 'FFD9E4FA', borda: 2, num: 'horas', dir: 'center' }
+  };
+  /* cada estilo de corpo existe em linha branca (…0) e em linha azul-clara (…1) */
+  const corpo = { data: { num: 'data', dir: 'center' }, dia: { dir: 'center', cor: CINZA }, hora: { num: 'hora', dir: 'center' }, dur: { num: 'horas', dir: 'center', b: 1 }, cred: { num: 'horas', dir: 'center', cor: VERDE }, deb: { num: 'horas', dir: 'center', cor: VERM }, txt: { quebra: 1, dir: 'left', recuo: 1 }, centro: { dir: 'center' }, tipo: { b: 1, quebra: 1, dir: 'left', recuo: 1 }, ok: { dir: 'center', cor: VERDE }, aviso: { dir: 'center', cor: 'FF7A5200', b: 1, fundo: AMAR } };
+  Object.entries(corpo).forEach(([k, v]) => [0, 1].forEach(z => { def[k + z] = { ...base, borda: 1, ...(z ? { fundo: CLARO } : {}), ...v }; }));
+  const fontes = [], fundos = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
+  const indice = (l, x) => { let i = l.indexOf(x); if (i < 0) i = l.push(x) - 1; return i; };
+  const lado = (n, st, c) => `<${n} style="${st}"><color rgb="${c}"/></${n}>`;
+  const bordas = ['<border><left/><right/><top/><bottom/><diagonal/></border>', `<border>${lado('left', 'thin', LINHA)}${lado('right', 'thin', LINHA)}${lado('top', 'thin', LINHA)}${lado('bottom', 'thin', LINHA)}<diagonal/></border>`, `<border><left/><right/>${lado('top', 'medium', AZUL)}<bottom/><diagonal/></border>`];
+  const EST = {}, xfs = [];
+  Object.entries(def).forEach(([nome, e]) => {
+    const f = indice(fontes, `<font>${e.b ? '<b/>' : ''}<sz val="${e.tam}"/><color rgb="${e.cor}"/><name val="Arial"/></font>`);
+    const g = e.fundo ? indice(fundos, `<fill><patternFill patternType="solid"><fgColor rgb="${e.fundo}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+    EST[nome] = xfs.push(`<xf numFmtId="${e.num ? NUM[e.num][0] : 0}" fontId="${f}" fillId="${g}" borderId="${e.borda || 0}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"${e.dir ? ` horizontal="${e.dir}"` : ''}${e.quebra ? ' wrapText="1"' : ''}${e.recuo ? ' indent="1"' : ''}/></xf>`) - 1;
+  });
+  const lista = (t, l) => `<${t} count="${l.length}">${l.join('')}</${t}>`;
+  return { EST, ESTILOS_XML: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${lista('numFmts', Object.values(NUM).filter(n => n[1] !== '@').map(n => `<numFmt numFmtId="${n[0]}" formatCode="${n[1]}"/>`))}${lista('fonts', fontes)}${lista('fills', fundos)}${lista('borders', bordas)}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${lista('cellXfs', xfs)}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` };
+})();
 /* Célula: número, texto, vazia ou fórmula {f, cache, s}; estilo em s (índice de ESTILOS_XML) */
 const celulaXml = (ref, c) => {
   if (c === null || c === undefined || c === '') return '';
@@ -1565,13 +1610,13 @@ const celulaXml = (ref, c) => {
   if (v === null || v === undefined || v === '') return s ? `<c r="${ref}" s="${s}"/>` : '';
   return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
 };
+/* pl: { nome, linhas, larguras, alturas {i: pt}, congelar (nº de linhas), mesclar ['A1:D1'], filtro 'A4:K20', cor, deitada } */
 const folhaXml = pl => {
-  const linhas = pl.linhas.map((cells, i) => `<row r="${i + 1}">${cells.map((c, j) => celulaXml(colLetra(j) + (i + 1), c)).join('')}</row>`).join('');
+  const linhas = pl.linhas.map((cells, i) => `<row r="${i + 1}"${pl.alturas?.[i] ? ` ht="${pl.alturas[i]}" customHeight="1"` : ''}>${cells.map((c, j) => celulaXml(colLetra(j) + (i + 1), c)).join('')}</row>`).join('');
   const cols = pl.larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
-  const vista = pl.congelar
-    ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-    : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${vista}<cols>${cols}</cols><sheetData>${linhas}</sheetData></worksheet>`;
+  const n = pl.congelar || 0;
+  const vista = `<sheetViews><sheetView showGridLines="0" workbookViewId="0">${n ? `<pane ySplit="${n}" topLeftCell="A${n + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><tabColor rgb="${pl.cor || 'FF0A2A8A'}"/><pageSetUpPr fitToPage="1"/></sheetPr>${vista}<cols>${cols}</cols><sheetData>${linhas}</sheetData>${pl.filtro ? `<autoFilter ref="${pl.filtro}"/>` : ''}${pl.mesclar?.length ? `<mergeCells count="${pl.mesclar.length}">${pl.mesclar.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${pl.deitada ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
 };
 const gerarXlsx = planilhas => {
   const enc = new TextEncoder();
@@ -1590,56 +1635,88 @@ const gerarXlsx = planilhas => {
   ];
   return zipStore(arq);
 };
-/* Aba de um mês: batidas com totais em fórmula e lançamentos abaixo */
+/* Faixa azul do topo: título, subtítulo e filete amarelo, em n colunas */
+const topoPlanilha = (titulo, sub, n) => ({
+  linhas: [[{ v: titulo, s: EST.titulo }, ...Array(n - 1).fill({ s: EST.titulo })], [{ v: sub, s: EST.subtitulo }, ...Array(n - 1).fill({ s: EST.subtitulo })], Array(n).fill({ s: EST.faixa })],
+  alturas: { 0: 30, 1: 20, 2: 4 }, mesclar: [`A1:${colLetra(n - 1)}1`, `A2:${colLetra(n - 1)}2`]
+});
+const cabPlanilha = l => l.map(v => ({ v, s: EST.cab }));
+const alturaTexto = (texto, largura) => Math.max(18, Math.ceil(String(texto).length / largura) * 13.5 + 5);
+const LINHA_DIAS = 5;   /* primeira linha de dados da aba de dias */
 const planilhaMes = (nome, r) => {
-  const n = r.linhas.length, fimDados = Math.max(n + 1, 2);
-  const hora = min => (min === null || min === undefined ? '' : { v: min / 1440, s: 3 });
-  const dur = min => (min ? { v: min / 1440, s: 4 } : '');
-  const linhas = [
-    ['Data', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Débito', 'Justificativas'].map(t => ({ v: t, s: 1 }))
-  ];
-  r.linhas.forEach(l => linhas.push([
-    { v: serialData(l.data), s: 2 }, hora(l.minEntrada), hora(l.minSaidaInt), hora(l.minRetorno), hora(l.minSaida),
-    l.trabalhadoMin === null ? '' : { v: l.trabalhadoMin / 1440, s: 4 },
-    dur(l.bancoMin), dur(l.extraMin), dur(l.debitoMin),
-    { v: l.justificativas || '', s: 8 }
-  ]));
-  const soma = chave => r.linhas.reduce((a, l) => a + (l[chave] || 0), 0) / 1440;
-  const col = (letra, chave) => ({ f: `SUM(${letra}2:${letra}${fimDados})`, cache: soma(chave), s: 5 });
-  if (n > 0) linhas.push([
-    { v: 'Total do mês', s: 6 }, { s: 6 }, { s: 6 }, { s: 6 }, { s: 6 },
-    col('F', 'trabalhadoMin'), col('G', 'bancoMin'), col('H', 'extraMin'), col('I', 'debitoMin'), { s: 6 }
-  ]);
-  if (r.lancMes.length) {
-    linhas.push([]);
-    linhas.push([{ v: 'Lançamentos', s: 9 }]);
-    linhas.push(['Data', 'Justificativa', 'Descrição', 'Anexos', 'Compensado'].map(t => ({ v: t, s: 1 })));
-    r.lancMes.forEach(l => linhas.push([
-      { v: serialData(l.data), s: 2 }, { v: r.justs[l.justificativaId] || '', s: 8 }, { v: l.descricao || '', s: 8 },
-      { v: l.anexos.map(a => a.nome).join(' | '), s: 8 }, l.minutosCompensados ? { v: l.minutosCompensados / 1440, s: 4 } : ''
-    ]));
-  }
+  const n = r.linhas.length, fim = LINHA_DIAS + Math.max(n, 1) - 1;
+  const t = topoPlanilha(`Dias · ${rotuloMes(r.ym)}`, `Ciclo de ${dataBR(inicioCiclo(r.ym))} a ${dataBR(fimCiclo(r.ym))}`, 11);
+  const linhas = [...t.linhas, cabPlanilha(['Data', 'Dia', 'Entrada', 'Saída intervalo', 'Retorno intervalo', 'Saída', 'Trabalhado', 'Banco', 'Extra', 'Débito', 'Situação'])];
+  r.linhas.forEach((l, i) => {
+    const z = i % 2, e = k => EST[k + z], hora = m => (m == null ? { s: e('hora') } : { v: m / 1440, s: e('hora') }), dur = (m, k) => (m ? { v: m / 1440, s: e(k) } : { s: e(k) });
+    linhas.push([{ v: serialData(l.data), s: e('data') }, { v: DIA_CURTO[diaDaSemana(l.data)], s: e('dia') }, hora(l.minEntrada), hora(l.minSaidaInt), hora(l.minRetorno), hora(l.minSaida),
+      dur(l.trabalhadoMin, 'dur'), dur(l.bancoMin, 'cred'), dur(l.extraMin, 'cred'), dur(l.debitoMin, 'deb'), { v: l.situacao, s: e(l.situacao === 'Completo' ? 'ok' : 'aviso') }]);
+  });
+  if (!n) linhas.push([{ v: 'Sem registros neste ciclo.', s: EST.vazio }]);
+  const soma = k => r.linhas.reduce((a, l) => a + (l[k] || 0), 0) / 1440;
+  const col = (letra, k) => ({ f: `SUM(${letra}${LINHA_DIAS}:${letra}${fim})`, cache: soma(k), s: EST.totalH });
+  linhas.push([{ v: 'Total do ciclo', s: EST.total }, ...Array(5).fill({ s: EST.total }), col('G', 'trabalhadoMin'), col('H', 'bancoMin'), col('I', 'extraMin'), col('J', 'debitoMin'), { s: EST.total }]);
+  const alturas = { ...t.alturas, 3: 30 };
+  for (let i = 4; i < linhas.length; i++) alturas[i] = 19;
   return {
-    pl: { nome, congelar: true, larguras: [12, 11, 14, 15, 11, 13, 12, 12, 12, 42], linhas },
-    resumo: { nome, fim: fimDados, trab: soma('trabalhadoMin'), banco: soma('bancoMin'), extra: soma('extraMin'), deb: soma('debitoMin') }
+    pl: { nome, linhas, alturas, congelar: 4, mesclar: t.mesclar, filtro: n ? `A4:K${fim}` : null, larguras: [12.5, 7, 10, 11, 11, 10, 12, 10, 10, 10, 14], deitada: true },
+    resumo: { nome, rotulo: rotuloMes(r.ym), ini: LINHA_DIAS, fim, dias: r.linhas.filter(l => l.trabalhadoMin !== null).length, trab: soma('trabalhadoMin'), banco: soma('bancoMin'), extra: soma('extraMin'), deb: soma('debitoMin') }
   };
+};
+/* Observações e lançamentos, de um ou mais ciclos: uma linha por item */
+const planilhaObservacoes = rels => {
+  const t = topoPlanilha('Observações', 'Motivos, justificativas e avisos, um por linha', 3);
+  const itens = rels.flatMap(r => r.linhas.flatMap(l => l.notas.map(n => ({ ...n, data: l.data }))));
+  const linhas = [...t.linhas, cabPlanilha(['Data', 'Tipo', 'Texto'])], alturas = { ...t.alturas, 3: 22 };
+  let z = 1, ant = '';
+  itens.forEach(n => { if (n.data !== ant) { z = 1 - z; ant = n.data; }
+    alturas[linhas.length] = alturaTexto(n.texto, 78);
+    linhas.push([{ v: serialData(n.data), s: EST['data' + z] }, { v: n.tipo, s: EST['tipo' + z] }, { v: n.texto, s: EST['txt' + z] }]); });
+  if (!itens.length) linhas.push([{ v: 'Nenhuma observação.', s: EST.vazio }]);
+  return { nome: 'Observações', linhas, alturas, congelar: 4, mesclar: t.mesclar, filtro: itens.length ? `A4:C${linhas.length}` : null, larguras: [13, 22, 82], cor: 'FFFFCC12', deitada: true };
+};
+const planilhaLancamentos = (rels, comDescricao) => {
+  const nCol = comDescricao ? 5 : 4, t = topoPlanilha('Lançamentos', 'Declarações, atestados, compensações, feriados e dias atípicos', nCol);
+  const linhas = [...t.linhas, cabPlanilha(['Data', 'Tipo', 'Compensado', 'Anexos', ...(comDescricao ? ['Descrição'] : [])])], alturas = { ...t.alturas, 3: 22 };
+  let i = 0;
+  rels.forEach(r => [...r.lancMes].sort((a, b) => (a.data < b.data ? -1 : 1)).forEach(l => { const z = i++ % 2, desc = umaLinha(l.descricao);
+    alturas[linhas.length] = comDescricao ? alturaTexto(desc, 52) : 19;
+    linhas.push([{ v: serialData(l.data), s: EST['data' + z] }, { v: nomeLancamento(l, r.justs), s: EST['tipo' + z] }, l.minutosCompensados ? { v: l.minutosCompensados / 1440, s: EST['dur' + z] } : { s: EST['dur' + z] }, { v: l.anexos.length, s: EST['centro' + z] }, ...(comDescricao ? [{ v: desc, s: EST['txt' + z] }] : [])]); }));
+  if (!i) linhas.push([{ v: 'Nenhum lançamento.', s: EST.vazio }]);
+  return { nome: 'Lançamentos', linhas, alturas, congelar: 4, mesclar: t.mesclar, larguras: [13, 34, 13, 10, ...(comDescricao ? [56] : [])], cor: 'FFFFCC12', deitada: comDescricao };
 };
 /* Aba de resumo: totais de cada mês por fórmula que referencia a aba do mês */
 const planilhaResumo = (ano, resumos) => {
-  const linhas = [[{ v: `Resumo de ponto · ${ano}`, s: 7 }], [], ['Mês', 'Trabalhado', 'Banco', 'Extra', 'Débito'].map(t => ({ v: t, s: 1 }))];
-  const primeira = 4;
+  const t = topoPlanilha(`Resumo do ponto · ${ano}`, 'Um ciclo por linha, do dia 21 ao dia 20', 6);
+  const linhas = [...t.linhas, cabPlanilha(['Ciclo', 'Dias completos', 'Trabalhado', 'Banco', 'Extra', 'Débito'])], primeira = 5;
   resumos.forEach((m, i) => {
-    const ref = c => `SUM('${m.nome}'!${c}2:${c}${m.fim})`;
-    linhas.push([
-      { v: m.nome },
-      { f: ref('F'), cache: m.trab, s: 4 }, { f: ref('G'), cache: m.banco, s: 4 },
-      { f: ref('H'), cache: m.extra, s: 4 }, { f: ref('I'), cache: m.deb, s: 4 }
-    ]);
+    const z = i % 2, ref = c => `SUM('${m.nome}'!${c}${m.ini}:${c}${m.fim})`;
+    linhas.push([{ v: m.rotulo, s: EST['tipo' + z] }, { v: m.dias, s: EST['centro' + z] }, { f: ref('G'), cache: m.trab, s: EST['dur' + z] }, { f: ref('H'), cache: m.banco, s: EST['cred' + z] }, { f: ref('I'), cache: m.extra, s: EST['cred' + z] }, { f: ref('J'), cache: m.deb, s: EST['deb' + z] }]);
   });
-  const ultima = primeira + resumos.length - 1;
-  const tot = (c, chave) => ({ f: `SUM(${c}${primeira}:${c}${ultima})`, cache: resumos.reduce((a, m) => a + m[chave], 0), s: 5 });
-  linhas.push([{ v: 'Total do ano', s: 6 }, tot('B', 'trab'), tot('C', 'banco'), tot('D', 'extra'), tot('E', 'deb')]);
-  return { nome: 'Resumo', congelar: false, larguras: [16, 14, 14, 14, 14], linhas };
+  const ultima = primeira + resumos.length - 1, som = k => resumos.reduce((a, m) => a + m[k], 0);
+  const tot = (c, k) => ({ f: `SUM(${c}${primeira}:${c}${ultima})`, cache: som(k), s: EST.totalH });
+  linhas.push([{ v: 'Total do ano', s: EST.total }, { v: som('dias'), s: EST.totalN }, tot('C', 'trab'), tot('D', 'banco'), tot('E', 'extra'), tot('F', 'deb')]);
+  const alturas = { ...t.alturas, 3: 30 };
+  for (let i = 4; i < linhas.length; i++) alturas[i] = 20;
+  return { nome: 'Resumo', linhas, alturas, congelar: 4, mesclar: t.mesclar, larguras: [24, 16, 14, 13, 13, 13] };
+};
+/* Pasta de trabalho do fechamento: Resumo, Dias, Observações e Lançamentos */
+const planilhasFechamento = (rel, geradoEm, fechado) => {
+  const t = topoPlanilha(`Fechamento do ponto · ${rotuloMes(rel.ym)}`, `Ciclo de ${dataBR(inicioCiclo(rel.ym))} a ${dataBR(fimCiclo(rel.ym))} · Gerado em ${geradoEm}${fechado ? ' · Mês fechado' : ''}`, 3);
+  const linhas = [...t.linhas], alturas = { ...t.alturas }, mesclar = [...t.mesclar];
+  if (rel.nome) { alturas[linhas.length] = 20; linhas.push([{ v: rel.nome, s: EST.secao }]); }
+  linhas.push([]);
+  alturas[linhas.length] = 22; linhas.push(cabPlanilha(['Indicador', 'Valor', 'Como ler']));
+  totaisFechamento(rel).forEach(([n, v, tipo, nota]) => { alturas[linhas.length] = 24;
+    /* o Excel não mostra hora negativa: saldo devedor vai como texto */
+    const val = tipo === 'n' ? { v, s: EST.kNum } : v < 0 ? { v: `-${hhmm(-v)}`, s: EST.kDeb } : { v: v / 1440, s: tipo === 'd' && v ? EST.kDeb : EST.kHoras };
+    linhas.push([{ v: n, s: EST.rotulo }, val, { v: nota, s: EST.nota }]); });
+  linhas.push([]);
+  alturas[linhas.length] = 20; linhas.push([{ v: `Alertas (${rel.painel.alertas.length})`, s: EST.secao }]);
+  if (!rel.painel.alertas.length) linhas.push([{ v: 'Nenhum alerta neste ciclo.', s: EST.vazio }]);
+  rel.painel.alertas.forEach((a, i) => { const k = linhas.length + 1; alturas[k - 1] = 20; mesclar.push(`B${k}:C${k}`);
+    linhas.push([{ v: serialData(a.data), s: EST['data' + (i % 2)] }, { v: a.msg, s: EST['txt' + (i % 2)] }, { s: EST['txt' + (i % 2)] }]); });
+  return [{ nome: 'Resumo', linhas, alturas, mesclar, larguras: [26, 16, 52] }, planilhaMes('Dias', rel).pl, planilhaObservacoes([rel]), planilhaLancamentos([rel], false)];
 };
 
 /* Cartão do dia (Etapa 24): funções puras */
@@ -4649,21 +4726,21 @@ async function abrirRelatorios() {
   const exportarCSV = async () => {
     const ym = pegarMes(); if (!ym) return;
     const r = await dadosRelatorio(ym);
-    baixar(`ponto-${ym}.csv`, '\uFEFF' + gerarCSV(r.linhas, r.lancMes, r.justs), 'text/csv;charset=utf-8');
+    baixar(`ponto-${ym}.csv`, '\uFEFF' + gerarCSVFechamento(r, infoFechamento(ym)), 'text/csv;charset=utf-8');
   };
   const exportarXlsx = async () => {
     const ym = pegarMes(); if (!ym) return;
     const ano = ym.slice(0, 4);
-    const abas = [], resumos = [];
+    const abas = [], resumos = [], rels = [];
     for (let m = 1; m <= 12; m++) {
       const ymc = `${ano}-${String(m).padStart(2, '0')}`;
       const r = await dadosRelatorio(ymc);
       if (!r.linhas.length && !r.lancMes.length) continue;
       const { pl, resumo } = planilhaMes(`${NOMES_MES[m - 1]} ${ano} (${periodoCiclo(ymc).replace(/\//g, '.').replace(' a ', '-')})`, r);
-      abas.push(pl); resumos.push(resumo);
+      abas.push(pl); resumos.push(resumo); rels.push(r);
     }
     if (!abas.length) { erroSheet(`Não há registros em ${ano} para exportar.`); return; }
-    const bytes = gerarXlsx([planilhaResumo(ano, resumos), ...abas]);
+    const bytes = gerarXlsx([planilhaResumo(ano, resumos), ...abas, planilhaObservacoes(rels), planilhaLancamentos(rels, true)]);
     await baixar(`ponto-${ano}.xlsx`, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   };
   const arq = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain' });
@@ -5211,18 +5288,22 @@ async function abrirProjecao() {
   ), 'balanca');
 }
 
-/* Só sai do aparelho quando a pessoa toca no botão e escolhe o destino. */
-async function enviarFechamento(ym) {
+const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const infoFechamento = ym => [['Mês', rotuloMes(ym)], ['Início do ciclo', dataBR(inicioCiclo(ym))], ['Fim do ciclo', dataBR(fimCiclo(ym))], ['Ciclo encerrado', hoje() > fimCiclo(ym) ? 'sim' : 'não'], ['Gerado em', new Date().toLocaleString('pt-BR').replace(',', '')], ['Versão do app', VERSAO_APP]];
+/* Excel: o Chrome não aceita compartilhar .xlsx, por isso é salvo no aparelho. CSV: pode ir direto para o Drive.
+   Só sai do aparelho quando a pessoa toca no botão e escolhe o destino. */
+async function enviarFechamento(ym, formato) {
   erroSheet('');
   const rel = await dadosRelatorio(ym);
   if (!rel.linhas.length && !rel.lancMes.length) return erroSheet(`Não há registros em ${rotuloMes(ym)}.`);
-  const fechado = mesFechadoEm(await listarStore('fechamentos'), inicioCiclo(ym));
+  const fechado = !!mesFechadoEm(await listarStore('fechamentos'), inicioCiclo(ym));
+  if (formato === 'xlsx') {
+    const bytes = gerarXlsx(planilhasFechamento(rel, new Date().toLocaleString('pt-BR').replace(',', ''), fechado));
+    if (await baixar(`ponto-fechamento-${ym}.xlsx`, bytes, TIPO_XLSX)) await auditar('exportou', 'fechamento', ym, 'Excel salvo no aparelho');
+    return;
+  }
   const nome = `ponto-fechamento-${ym}.csv`;
-  const texto = '\uFEFF' + gerarCSVFechamento(rel, [
-    ['Mês', ym], ['Início do ciclo', inicioCiclo(ym)], ['Fim do ciclo', fimCiclo(ym)],
-    ['Ciclo encerrado', hoje() > fimCiclo(ym) ? 'sim' : 'não'], ['Mês fechado no app', fechado ? 'sim' : 'não'],
-    ['Gerado em', new Date().toLocaleString('pt-BR')], ['Versão do app', VERSAO_APP]
-  ]);
+  const texto = '\uFEFF' + gerarCSVFechamento(rel, [...infoFechamento(ym), ['Mês fechado no app', fechado ? 'sim' : 'não']]);
   const arq = new File([texto], nome, { type: 'text/csv' });
   let como = 'compartilhado';
   if (navigator.share && navigator.canShare?.({ files: [arq] })) {
@@ -5332,9 +5413,11 @@ async function abrirFechamento() {
     h('div', { class: 'muted', text: 'Confira o mês com o espelho da empresa e trave os registros. A reabertura exige motivo e fica no histórico.' }),
     campo('Mês', mes),
     h('div', { class: 'sec-card' },
-      h('h3', { class: 'sec-h' }, icone('nuvem'), 'Conferência no Drive'),
-      h('div', { class: 'muted', text: 'Gera um arquivo leve com horários, totais, justificativas e alertas. Não leva fotos, anexos, relatos nem viagens. Só sai do aparelho quando você tocar e escolher o Drive.' }),
-      h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => (mes.value ? enviarFechamento(mes.value) : erroSheet('Escolha o mês.')) }, icone('nuvem'), h('span', { text: 'Enviar fechamento' }))),
+      h('h3', { class: 'sec-h' }, icone('excel'), 'Exportar o fechamento'),
+      h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => (mes.value ? enviarFechamento(mes.value, 'xlsx').catch(e => erroSheet(String(e.message || e))) : erroSheet('Escolha o mês.')) }, icone('excel'), h('span', { text: 'Baixar em Excel' })),
+      h('div', { class: 'muted', text: 'Planilha formatada, com abas de resumo, dias, observações e lançamentos. Fica salva no aparelho.' }),
+      h('button', { class: 'btn sec ico-btn', type: 'button', onclick: () => (mes.value ? enviarFechamento(mes.value, 'csv').catch(e => erroSheet(String(e.message || e))) : erroSheet('Escolha o mês.')) }, icone('nuvem'), h('span', { text: 'Enviar fechamento ao Drive' })),
+      h('div', { class: 'muted', text: 'Arquivo CSV, sem formatação, usado na conferência automática. Nenhum dos dois leva fotos, anexos, relatos ou viagens.' })),
     corpo), 'moedas');
   await render();
 }
