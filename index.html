@@ -2771,6 +2771,15 @@ async function estadoBanco(cfg) {
   return { dias, creditos, compensacoes, debitos, ...res };
 }
 
+/* Resumo para o Azure Den: até 2 KB neste navegador, só com a permissão dada no Den. Nada sai do aparelho. */
+function resumoDen(cfg, dia, prox, previsto, sp, saldo) {
+  try {
+    if (DEMO || !(localStorage.getItem('azure-den.resumo.ok') || '').split(' ').includes('ponto')) return;
+    const d = { dia: hoje(), batidas: SEQ.map(s => [s.nome, dia.find(b => b.tipo === s.id)]).filter(x => x[1]).map(([n, b]) => [n, hm(b.hora)]), proxima: prox ? prox.nome : null, previsto: previsto || null, saida: sp ? sp.cumprirHM : null, nota: String(feriadoDoDia(cfg, hoje()) || folgaDoDia(cfg, hoje()) || '').slice(0, 60), saldo };
+    const k = 'azure-den.resumo.ponto'; let s = JSON.stringify(d); if (!(localStorage.getItem(k) || '').endsWith(s + '}')) localStorage.setItem(k, `{"v":1,"em":${Date.now()},"dados":${s}}`);
+  } catch (e) { /* sem espaço ou sem acesso: o app segue igual */ }
+}
+
 /* ---------- Início ---------- */
 async function renderInicio() {
   const cfg = await obterConfig();
@@ -2834,6 +2843,7 @@ async function renderInicio() {
   const extraMes = doMes.reduce((s, r) => s + r.extra, 0);
   const debMes = doMes.reduce((s, r) => s + r.debito, 0);
   const sp = saidaPrevista(dia, cfg, hoje(), minutos(agoraHora()));
+  resumoDen(cfg, dia, prox, jPrev, sp, est.saldo);
   document.getElementById('saidaPrev').replaceChildren(...(sp ? [(() => {
     const dif = sp.diferencaNoFimOficial;
     const comBanco = saidaComBanco(sp.cumprir, est.saldo, 60);
