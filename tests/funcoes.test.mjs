@@ -13,7 +13,7 @@ const regras = html.match(/\/\*REGRAS-INICIO\*\/([\s\S]*?)\/\*REGRAS-FIM\*\//)[1
 const func = html.match(/\/\*FUNC-INICIO\*\/([\s\S]*?)\/\*FUNC-FIM\*\//)[1];
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(regras + func + '\n;globalThis.T = { saidaPrevista, saidaComBanco, projetarVencimentos, pascoa, feriadosNacionais, listaFeriados, excecoesDeFeriados, comFeriados, semExcecoesAuto, avisosDeBatida, lerHM, compararFechamento, mesFechadoEm, calcularDia, addDiasISO, codigoDoSelo, textoDoSelo, lerSelo, conferirSelo, seloPendente, vencimentosDoBanco, eventoDeVencimento, linkGoogleAgenda, gerarICS, lerICS, incluirPeriodo, periodosDaConfig, dadosGraficoMes, markupSaldo, markupBarras, diasDoPeriodo, novaEntrada, verificarLivro };', ctx);
+vm.runInContext(regras + func + '\n;globalThis.T = { saidaPrevista, saidaComBanco, projetarVencimentos, pascoa, feriadosNacionais, listaFeriados, excecoesDeFeriados, comFeriados, semExcecoesAuto, avisosDeBatida, lerHM, compararFechamento, mesFechadoEm, calcularDia, addDiasISO, codigoDoSelo, textoDoSelo, lerSelo, conferirSelo, seloPendente, vencimentosDoBanco, eventoDeVencimento, linkGoogleAgenda, gerarICS, lerICS, incluirPeriodo, periodosDaConfig, dadosGraficoMes, markupSaldo, markupBarras, gerarPainel, resumoDoCiclo, textoDoCiclo, totaisDoAno, ciclosDoAno, markupAno, diasDoPeriodo, novaEntrada, verificarLivro };', ctx);
 const T = ctx.T;
 const puro = o => JSON.parse(JSON.stringify(o));
 
@@ -444,4 +444,22 @@ test('gráficos seguem o ciclo 21 a 20: linha sempre avança e o eixo começa no
   assert.equal(xs.length, 30);
   xs.slice(1).forEach((v, i) => assert.ok(v > xs[i]));
   [T.markupSaldo(g), T.markupBarras(g)].forEach(m => assert.equal(m.match(/text-anchor="middle">(\d+)</)[1], '21'));
+});
+
+test('análise: bate com o Painel, compara médias e respeita o ciclo', () => {
+  const dia = (d, e, s) => [['entrada', e], ['saida_intervalo', '12:00'], ['retorno_intervalo', '13:00'], ['saida', s]].map(([tipo, h], i) => ({ id: d + i, data: d, hora: h + ':00', tipo, justificativaId: null }));
+  const nov = ['2026-11-03', '2026-11-04', '2026-11-05', '2026-11-09', '2026-11-10'].flatMap(d => dia(d, '08:00', '18:00'));
+  const dez = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-30'].flatMap(d => dia(d, '07:50', '18:10'));
+  const b = [...nov, ...dez], v = [{ data: '2026-11-23', sentido: 'ida', durMin: 37, km: 23.4 }, { data: '2026-11-23', sentido: 'volta', durMin: 49, km: 24.6 }, { data: '2026-11-20', sentido: 'ida', durMin: 90, km: 1 }];
+  const r = ym => puro(T.resumoDoCiclo(ym, cfg, b, [], v, '2026-12-20', 1000));
+  const d = r('2026-12'), n = r('2026-11'), p = T.gerarPainel('2026-12', cfg, b, [], '2026-12-20', 1000);
+  assert.equal(d.trabalhadoMin, p.trabalhadasMin); assert.equal(d.bancoMin, p.bancoMes); assert.equal(d.extraMin, p.extraMes);
+  assert.equal(d.diasCompletos, 5); assert.equal(d.mediaDiaMin - n.mediaDiaMin, 20);
+  assert.equal(d.viagens, 2); assert.equal(d.km, 48); assert.equal(d.ida.mediaMin, 37); assert.equal(d.entradaMedia, 470);
+  const t = puro(T.textoDoCiclo(d, n)).join(' ');
+  assert.ok(t.includes('subiu 20 min')); assert.ok(t.includes('entrou às 07:50 e saiu às 18:10')); assert.ok(t.includes('2 viagens')); assert.ok(t.includes('48 km'));
+  assert.deepEqual(puro(T.textoDoCiclo(r('2026-05'), null)), ['Não há registros neste ciclo.']);
+  const tot = puro(T.totaisDoAno(T.ciclosDoAno(2026).map(r)));
+  assert.equal(tot.dias, 10); assert.equal(tot.trabalhadoMin, d.trabalhadoMin + n.trabalhadoMin);
+  [[0], [0.4], [7], [187.3], [2100]].forEach(([m]) => assert.ok(!/NaN|undefined|Infinity/.test(T.markupAno([m, ...Array(11).fill(0)], 'x', 'h', 0))));
 });

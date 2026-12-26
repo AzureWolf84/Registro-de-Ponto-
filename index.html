@@ -460,6 +460,7 @@ th{color:var(--muted);font-weight:600}
 .grafico svg{width:100%;height:auto;display:block}
 .grafico text{font-size:10px;fill:var(--muted)}
 .grafico .barra{fill:var(--azul-eletrico)}
+.grafico .barra.sel{fill:var(--amarelo)}.analise-frase{margin:0 0 10px;line-height:1.45}.mes-seta:disabled{opacity:.35}
 .grafico .meta{stroke:var(--amarelo);stroke-width:1.5;stroke-dasharray:4 3}
 .grafico .eixo{stroke:var(--line);stroke-width:1}
 .grafico .zero{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
@@ -729,6 +730,7 @@ input,select,textarea{border-color:rgba(96,180,255,.85)}
   <button type="button" data-tela="viagens"><span class="ico" data-ico="carro"></span><span>Viagens</span></button>
   <button type="button" data-tela="lancamentos"><span class="ico" data-ico="lancamento"></span><span>Lançamentos</span></button>
   <button type="button" data-tela="justificativas"><span class="ico" data-ico="etiqueta"></span><span>Justificativas</span></button>
+  <button type="button" id="menuAnalise"><span class="ico" data-ico="grafico"></span><span>Análise</span></button>
   <button type="button" id="menuAgenda"><span class="ico" data-ico="calendario"></span><span>Agenda e férias</span></button>
   <button type="button" id="menuSinc"><span class="ico" data-ico="nuvem"></span><span>Celular e PC</span></button>
   <button type="button" id="menuSelo"><span class="ico" data-ico="cadeado"></span><span>Selo semanal</span></button>
@@ -1454,6 +1456,66 @@ const markupSaldo = dados => {
   pts.forEach(p => { s += `<circle class="ponto" cx="${p[0]}" cy="${p[1]}" r="2.5"/>`; });
   marcacoesEixo(n).forEach(dia => {
     s += `<text x="${cx(dia - 1)}" y="${H - 6}" text-anchor="middle">${dados.dias[dia - 1].dia}</text>`;
+  });
+  return s + '</svg>';
+};
+
+/* Análise: um item por ciclo, com o mesmo cálculo do Painel */
+const mediaDe = l => l.length ? Math.round(l.reduce((t, x) => t + x, 0) / l.length) : null;
+const resumoDoCiclo = (ym, cfg, batidas, lancs, viagens, hojeStr, agoraMin) => {
+  const p = gerarPainel(ym, cfg, batidas, lancs, hojeStr, agoraMin);
+  const bs = batidas.filter(b => dataNoCiclo(b.data, ym)), vs = viagens.filter(v => dataNoCiclo(v.data, ym));
+  const via = sentido => { const l = vs.filter(v => v.sentido === sentido); return { n: l.length, mediaMin: mediaDe(l.map(v => v.durMin)) }; };
+  return {
+    ym, temDados: bs.length > 0 || p.atestados + p.faltas + p.atipicos > 0,
+    trabalhadoMin: p.trabalhadasMin, bancoMin: p.bancoMes, extraMin: p.extraMes, debitoMin: p.debitoMes || 0,
+    diasCompletos: p.diasCompletos, diasPrevistos: p.diasPrevistos, faltas: p.faltas, alertas: p.alertas.length,
+    mediaDiaMin: p.diasCompletos ? Math.round(p.trabalhadasMin / p.diasCompletos) : null,
+    entradaMedia: mediaDe(bs.filter(b => b.tipo === 'entrada').map(b => minutos(b.hora))),
+    saidaMedia: mediaDe(bs.filter(b => b.tipo === 'saida').map(b => minutos(b.hora))),
+    ida: via('ida'), volta: via('volta'), viagens: vs.length,
+    km: Math.round(vs.reduce((t, v) => t + (v.km || 0), 0) * 10) / 10, minViagem: vs.reduce((t, v) => t + (v.durMin || 0), 0)
+  };
+};
+const ciclosDoAno = ano => Array.from({ length: 12 }, (_, i) => `${ano}-${p2(i + 1)}`);
+const hmDe = m => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
+/* Frases só com o que os números mostram. Compara médias por dia, porque os ciclos têm tamanhos diferentes. */
+const textoDoCiclo = (a, ant, emCurso = false) => {
+  if (!a.temDados) return ['Não há registros neste ciclo.'];
+  const out = [];
+  const n = (q, um, varios) => `${q} ${q === 1 ? um : varios}`;
+  if (a.diasCompletos) out.push(`${emCurso ? 'Até agora, você trabalhou' : 'Você trabalhou'} ${hhmm(a.trabalhadoMin)} em ${n(a.diasCompletos, 'dia completo', 'dias completos')}, média de ${hhmm(a.mediaDiaMin)} por dia.`);
+  if (a.entradaMedia != null && a.saidaMedia != null) out.push(`Em média, entrou às ${hmDe(a.entradaMedia)} e saiu às ${hmDe(a.saidaMedia)}.`);
+  const partes = [];
+  if (a.bancoMin > 0) partes.push(`${hhmm(a.bancoMin)} de crédito no banco`);
+  if (a.extraMin > 0) partes.push(`${hhmm(a.extraMin)} de hora extra`);
+  if (a.debitoMin > 0) partes.push(`${hhmm(a.debitoMin)} de débito`);
+  if (partes.length) out.push(`O ciclo gerou ${partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes[0]}.`);
+  if (ant?.mediaDiaMin && a.mediaDiaMin && a.diasCompletos >= 5 && ant.diasCompletos >= 5) {
+    const d = a.mediaDiaMin - ant.mediaDiaMin;
+    out.push(Math.abs(d) < 5 ? 'A média por dia ficou igual à do ciclo anterior (diferença menor que 5 minutos).' : `A média por dia ${d > 0 ? 'subiu' : 'caiu'} ${Math.abs(d)} min em relação ao ciclo anterior.`);
+  }
+  if (a.viagens) {
+    const t = [a.ida.mediaMin != null ? `ida de ${a.ida.mediaMin} min` : null, a.volta.mediaMin != null ? `volta de ${a.volta.mediaMin} min` : null].filter(Boolean).join(' e ');
+    out.push(`${n(a.viagens, 'viagem', 'viagens')}: em média, ${t}${a.km ? `. Total de ${String(a.km).replace('.', ',')} km e ${hhmm(a.minViagem)} no trajeto` : ''}.`);
+  }
+  if (a.alertas) out.push(`Há ${n(a.alertas, 'alerta', 'alertas')} para revisar no Painel.`);
+  return out;
+};
+const totaisDoAno = l => l.reduce((t, m) => ({ trabalhadoMin: t.trabalhadoMin + m.trabalhadoMin, bancoMin: t.bancoMin + m.bancoMin, extraMin: t.extraMin + m.extraMin, debitoMin: t.debitoMin + m.debitoMin, dias: t.dias + m.diasCompletos, faltas: t.faltas + m.faltas, viagens: t.viagens + m.viagens, km: Math.round((t.km + m.km) * 10) / 10, minViagem: t.minViagem + m.minViagem }),
+  { trabalhadoMin: 0, bancoMin: 0, extraMin: 0, debitoMin: 0, dias: 0, faltas: 0, viagens: 0, km: 0, minViagem: 0 });
+/* 12 barras, uma por ciclo. valores: null onde não há dado */
+const markupAno = (valores, rotulo, sufixo, sel = -1) => {
+  const W = 340, H = 170, x0 = 38, x1 = 334, y0 = 12, y1 = 142, slot = (x1 - x0) / 12;
+  const max = Math.max(1, ...valores.map(v => v || 0));
+  const bruto = max / 4, pot = 10 ** Math.floor(Math.log10(bruto)), passo = Math.max(1, [1, 2, 5, 10].find(k => k * pot >= bruto) * pot);
+  const topo = Math.ceil(max / passo) * passo, y = v => Math.round((y1 - (v / topo) * (y1 - y0)) * 10) / 10;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${rotulo}">`;
+  for (let v = 0; v <= topo; v += passo) s += `<line class="eixo" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/><text x="${x0 - 4}" y="${y(v) + 3}" text-anchor="end">${v}${sufixo}</text>`;
+  valores.forEach((v, i) => {
+    const bw = slot * 0.62, x = x0 + i * slot + (slot - bw) / 2;
+    if (v > 0) s += `<rect class="barra${i === sel ? ' sel' : ''}" x="${x.toFixed(1)}" y="${y(v)}" width="${bw.toFixed(1)}" height="${(y1 - y(v)).toFixed(1)}" rx="2"/>`;
+    s += `<text x="${(x0 + (i + 0.5) * slot).toFixed(1)}" y="${H - 10}" text-anchor="middle">${'JFMAMJJASOND'[i]}</text>`;
   });
   return s + '</svg>';
 };
@@ -4741,6 +4803,49 @@ async function abrirPacoteProva() {
     h('button', { class: 'btn prim ico-btn', type: 'button', style: 'margin-top:10px', onclick: () => gerar().catch(e => erroSheet(String(e.message || e))) }, icone('pasta'), h('span', { text: 'Gerar ZIP' }))), 'pasta');
 }
 
+/* ---------- Análise do mês e do ano ---------- */
+async function abrirAnalise(ymIni) {
+  const cfg = await obterConfig(), batidas = await todasBatidas(), lancs = await listarStore('lancamentos'), viagens = await listarViagens();
+  const atual = cicloDe(hoje()), agora = minutos(agoraHora()), memo = new Map();
+  const ciclo = ym => { if (!memo.has(ym)) memo.set(ym, resumoDoCiclo(ym, cfg, batidas, lancs, viagens, hoje(), agora)); return memo.get(ym); };
+  /* abre no último ciclo com registro, para não cair em um ciclo que acabou de começar vazio */
+  let ym = ymIni || (ciclo(atual).temDados ? atual : ciclo(shiftMes(atual, -1)).temDados ? shiftMes(atual, -1) : atual);
+  const corpo = h('div', {});
+  const grafico = (titulo, markup, legenda) => { const g = h('div', { class: 'grafico' }); g.innerHTML = markup; return h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('grafico'), titulo), g, legenda ? h('div', { class: 'grafico-legenda', text: legenda }) : null); };
+  const linha = (a, b) => h('div', { class: 'proj-linha' }, h('span', { text: a }), h('b', { text: b }));
+  const render = () => {
+    const ano = Number(ym.slice(0, 4)), meses = ciclosDoAno(ano).map(ciclo), t = totaisDoAno(meses), sel = Number(ym.slice(5)) - 1;
+    const a = ciclo(ym), frases = textoDoCiclo(a, ciclo(shiftMes(ym, -1)), ym === atual);
+    const texto = `Resumo do ponto: ${rotuloMes(ym)} (${periodoCiclo(ym)})\n\n${frases.join('\n')}`;
+    const compartilhar = async () => {
+      try {
+        if (navigator.share) await navigator.share({ title: `Resumo do ponto: ${rotuloMes(ym)}`, text: texto });
+        else await baixar(`resumo-ponto-${ym}.txt`, texto, 'text/plain;charset=utf-8');
+      } catch (err) { if (err?.name !== 'AbortError') erroSheet('O aparelho não aceitou o compartilhamento.'); }
+    };
+    const mudar = n => { const novo = shiftMes(ym, n); if (novo > atual) return; ym = novo; render(); };
+    corpo.replaceChildren(
+      h('div', { class: 'mes-nav' },
+        h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Mês anterior', onclick: () => mudar(-1) }, icone('esq')),
+        h('div', { class: 'mes-pilula' }, icone('calendario'), h('strong', { text: rotuloMes(ym) })),
+        h('button', { class: 'mes-seta', type: 'button', 'aria-label': 'Próximo mês', ...(ym >= atual ? { disabled: true } : {}), onclick: () => mudar(1) }, icone('dir'))),
+      h('div', { class: 'sec-card' },
+        h('h3', { class: 'sec-h' }, icone('documento'), `Resumo do ciclo ${periodoCiclo(ym)}`),
+        ...frases.map(f => h('p', { class: 'analise-frase', text: f })),
+        a.temDados ? h('button', { class: 'btn sec', type: 'button', text: 'Compartilhar resumo', onclick: compartilhar }) : null),
+      grafico(`Horas trabalhadas em ${ano}`, markupAno(meses.map(m => m.trabalhadoMin / 60), `Horas trabalhadas por ciclo em ${ano}`, 'h', sel), 'Uma barra por ciclo, do dia 21 ao dia 20. Em amarelo, o ciclo escolhido.'),
+      h('div', { class: 'sec-card' },
+        h('h3', { class: 'sec-h' }, icone('moedas'), `Total de ${ano}`),
+        linha('Horas trabalhadas', hhmm(t.trabalhadoMin)), linha('Dias completos', String(t.dias)),
+        linha('Créditos do banco', hhmm(t.bancoMin)), linha('Horas extras', hhmm(t.extraMin)),
+        linha('Débitos', hhmm(t.debitoMin)), linha('Faltas e ausências', String(t.faltas))),
+      t.viagens ? grafico(`Viagens em ${ano}`, markupAno(meses.map(m => m.km), `Quilômetros por ciclo em ${ano}`, '', sel), `Quilômetros por ciclo. No ano: ${t.viagens} viagens, ${String(t.km).replace('.', ',')} km e ${hhmm(t.minViagem)} no trajeto.`)
+        : h('div', { class: 'sec-card' }, h('h3', { class: 'sec-h' }, icone('carro'), `Viagens em ${ano}`), h('div', { class: 'muted', text: 'Nenhuma viagem registrada neste ano. Escolha viagens salvas em Viagens.' })));
+  };
+  abrirSheet('Análise', corpo, 'grafico');
+  render();
+}
+
 /* ---------- Celular e PC ---------- */
 async function abrirSincronia() {
   const cfg = await obterConfig();
@@ -6475,7 +6580,7 @@ function abrirDrawer(aberto) { document.getElementById('drawer').classList.toggl
 document.getElementById('btnMenu').addEventListener('click', () => abrirDrawer(true));
 document.getElementById('drawer').addEventListener('click', e => { if (e.target.id === 'drawer') abrirDrawer(false); });
 document.querySelectorAll('#drawer button[data-tela]').forEach(b => b.addEventListener('click', () => { abrirDrawer(false); fecharSheetSeAberto(); mostrarTela(b.dataset.tela); }));
-[['menuSelo', abrirSelo], ['menuAgenda', abrirAgenda], ['menuConferir', abrirConferidor], ['menuSinc', abrirSincronia], ['menuDemo', () => (DEMO ? sairDemo() : abrirDemo())]].forEach(([id, fn]) => document.getElementById(id).addEventListener('click', () => { abrirDrawer(false); fn(); }));
+[['menuAnalise', () => abrirAnalise()], ['menuSelo', abrirSelo], ['menuAgenda', abrirAgenda], ['menuConferir', abrirConferidor], ['menuSinc', abrirSincronia], ['menuDemo', () => (DEMO ? sairDemo() : abrirDemo())]].forEach(([id, fn]) => document.getElementById(id).addEventListener('click', () => { abrirDrawer(false); fn(); }));
 
 /* ---------- Inicialização ---------- */
 document.getElementById('camera').addEventListener('change', async e => {
