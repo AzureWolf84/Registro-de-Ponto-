@@ -28,22 +28,31 @@ test('dia normal: 9h trabalhadas, sem banco, extra ou débito', () => {
   const r = calcularDia(dia('2026-12-14', '08:00', '12:00', '13:00', '18:00'), cfg, '2026-12-14');
   assert.equal(r.trabalhadoMin, 540); assert.equal(r.banco, 0); assert.equal(r.extra, 0); assert.equal(r.debito, 0);
 });
-test('30 min antes + 90 min depois: banco 90 (30+60), extra 30', () => {
+test('30 min antes + 90 min depois: banco 60 (limite do dia), extra 60', () => {
   const r = calcularDia(dia('2026-12-14', '07:30', '12:00', '13:00', '19:30'), cfg, '2026-12-14');
-  assert.equal(r.banco, 90); assert.equal(r.extra, 30); assert.equal(r.excessoJornadaMin, 0);
+  assert.equal(r.banco, 60); assert.equal(r.extra, 60); assert.equal(r.excessoJornadaMin, 0);
 });
 test('120 antes + 150 depois: trabalho 13h30, teto corta 90 da extra', () => {
   const r = calcularDia(dia('2026-12-14', '06:00', '12:00', '13:00', '20:30'), cfg, '2026-12-14');
   assert.equal(r.trabalhadoMin, 810); assert.equal(r.excessoJornadaMin, 90);
-  assert.equal(r.banco, 120); assert.equal(r.extra, 60);
+  assert.equal(r.banco, 60); assert.equal(r.extra, 120);
 });
 test('domingo sem jornada: tudo é hora extra, com teto de 12 h', () => {
   const r = calcularDia(dia('2026-12-13', '08:00', '14:00', '15:00', '23:00'), cfg, '2026-12-13');
   assert.equal(r.trabalhadoMin, 840); assert.equal(r.excessoJornadaMin, 120); assert.equal(r.extra, 720);
 });
-test('atraso de 15 min gera débito de 5 (tolerância 10); saída 10 min antes não gera débito', () => {
+test('atraso de 15 min debita os 15; saída 10 min antes não conta', () => {
   const r = calcularDia(dia('2026-12-14', '08:15', '12:00', '13:00', '17:50'), cfg, '2026-12-14');
-  assert.equal(r.debito, 5); assert.equal(r.banco, 0);
+  assert.equal(r.debito, 15); assert.equal(r.banco, 0);
+});
+test('regra da empresa: tolerância, compensação no dia e intervalo', () => {
+  const c = (...h) => { const r = calcularDia(dia('2026-12-14', ...h), cfg, '2026-12-14'); return [r.banco, r.extra, r.debito].join('/'); };
+  assert.equal(c('07:50', '12:00', '13:00', '18:10'), '0/0/0');     // 10 min em cada ponta: não conta
+  assert.equal(c('07:49', '12:00', '13:00', '18:00'), '11/0/0');    // 11 min: conta inteiro
+  assert.equal(c('07:20', '12:00', '13:00', '17:40'), '20/0/0');    // sair 20 antes abate dos 40
+  assert.equal(c('07:40', '12:00', '13:00', '17:20'), '0/0/20');    // soma negativa é débito
+  assert.equal(c('08:00', '12:00', '12:40', '18:00'), '20/0/0');    // intervalo menor é crédito
+  assert.equal(c('07:00', '12:00', '13:05', '19:00'), '60/60/5');   // intervalo maior debita à parte
 });
 test('exceção de jornada: 17/12 em 08-18 não gera banco quando a vigente é 08-17:30', () => {
   const c = { ...cfg, versoes: [{ vigenteDe: '2000-01-01', intervaloMin: 60, dias: { ...cfg.versoes[0].dias, 4: ['08:00', '17:30'] } }] };

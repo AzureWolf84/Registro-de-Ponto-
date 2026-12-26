@@ -306,7 +306,7 @@ test('atípico: tratamento abonado não debita; apontado debita o valor do pedid
 });
 test('atípico: minutos a mais abatem o débito, atraso soma', () => {
   assert.equal(ctx.D.calcularDia([bat('entrada', '08:00'), bat('saida', '12:20')], cfgAt(AT), '2026-12-24').debito, 250);
-  assert.equal(ctx.D.calcularDia([bat('entrada', '08:30'), bat('saida', '12:00')], cfgAt(AT), '2026-12-24').debito, 290);
+  assert.equal(ctx.D.calcularDia([bat('entrada', '08:30'), bat('saida', '12:00')], cfgAt(AT), '2026-12-24').debito, 300);
 });
 test('atípico: saída para intervalo sem retorno encerra o dia; sem o registro o dia segue incompleto', () => {
   const b = [bat('entrada', '08:00'), bat('saida_intervalo', '12:00')];
@@ -469,4 +469,23 @@ test('planilha: passo do eixo em horas inteiras e observação em uma linha', ()
   const c = vm.createContext({}); vm.runInContext(src + ';globalThis.P = { passoHoras, umaLinha };', c);
   [0.1, 4.47, 11.5, 147.1, 190, 2100].forEach(h => { const p = c.P.passoHoras([h / 24]) * 24; assert.ok(Math.abs(p - Math.round(p)) < 1e-9 && p * 5 >= h - 1e-9, `${h} -> ${p}`); });
   assert.equal(c.P.umaLinha(' a\n\nb  c '), 'a / b c');
+});
+
+/* ---------- Arquivo de acertos ---------- */
+vm.runInContext(';globalThis.AC = { lerAcertos };', ctx);
+const acertos = itens => puro(ctx.AC.lerAcertos(JSON.stringify({ formato: 'ponto-acertos', versao: 1, titulo: 'Teste', itens })));
+test('acertos: lê os quatro tipos', () => {
+  const r = acertos([
+    { data: '2026-03-02', tipo: 'batidas', horas: { entrada: '08:00', saida_intervalo: '12:00', retorno_intervalo: '13:00', saida: '18:00' } },
+    { data: '2026-03-03', tipo: 'atipico', inicio: '13:00', fim: '18:00', batidas: 2 },
+    { data: '2026-03-04', tipo: 'jornada', inicio: '07:00', fim: '16:00' },
+    { data: '2026-03-05', tipo: 'compensado', min: 240 }]);
+  assert.ok(r.ok); assert.equal(r.itens.length, 4); assert.equal(r.itens[0].horas[3][1], '18:00');
+});
+test('acertos: recusa o arquivo inteiro com data, hora, ordem ou tipo inválido', () => {
+  for (const i of [
+    { data: '2026-02-30', tipo: 'compensado', min: 60 }, { data: '2026-03-02', tipo: 'compensado', min: -5 },
+    { data: '2026-03-02', tipo: 'batidas', horas: { entrada: '25:00' } }, { data: '2026-03-02', tipo: 'batidas', horas: { entrada: '12:00', saida: '08:00' } },
+    { data: '2026-03-02', tipo: 'jornada', inicio: '18:00', fim: '08:00' }, { data: '2026-03-02', tipo: 'apagar' }]) assert.equal(acertos([i]).ok, false, JSON.stringify(i));
+  assert.equal(ctx.AC.lerAcertos('texto').ok, false); assert.equal(ctx.AC.lerAcertos('{}').ok, false);
 });

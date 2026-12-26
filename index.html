@@ -804,10 +804,13 @@ const vigenteEm = (cfg, data) => {
 };
 
 /* Regras de jornada:
-   - Entrada antecipada e saída tardia: os primeiros 60 min do excedente vão para o banco; o que passar de 60 min é hora extra.
+   Mesma conta do cartão de ponto da empresa:
+   - Entrada e saída: diferença de até 10 min em cada marcação não conta; acima disso, conta inteira.
+   - Entrada antecipada, saída tardia e intervalo menor que o previsto são somados. Atraso e saída antecipada abatem dessa soma.
+   - Os primeiros 60 min da soma do dia vão para o banco; o restante é hora extra. Soma negativa é débito.
+   - Intervalo acima do previsto é sempre débito, separado da soma.
    - Trabalho no dia não credita além de 12 h: o excedente é retirado da hora extra e, se sobrar, do banco.
    - Dia sem jornada prevista: todo o trabalho é hora extra, com o mesmo limite de 12 h.
-   - Atraso e saída antecipada: tolerância de 10 min; o restante é débito. Intervalo acima do previsto é débito.
    - Jornada do dia: exceção datada (cfg.excecoes) tem prioridade sobre a versão vigente. */
 const TOLERANCIA_MIN = 10;
 const LIMITE_BANCO_DIARIO_MIN = 60;
@@ -879,21 +882,18 @@ const calcularDia = (batidas, cfg, data) => {
   } else {
     const ini = minutos(jornada[0]);
     const fim = minutos(jornada[1]);
-    [['entrada antecipada', ini - minutos(p.entrada.hora)], ['saída tardia', minutos(ultima.hora) - fim]].forEach(([nome, dif]) => {
-      if (dif <= 0) return;
-      const banco = Math.min(dif, LIMITE_BANCO_DIARIO_MIN);
-      const extra = dif - banco;
-      r.banco += banco;
-      r.extra += extra;
-      r.detalhes.push(`${nome}: ${dif} min (${banco} min banco${extra ? `, ${extra} min hora extra` : ''})`);
-    });
-    /* Débitos */
-    const excedenteInt = temIntervalo ? usadoInt - intervaloMin : 0;
-    if (excedenteInt > 0) { r.debito += excedenteInt; r.detalhes.push(`intervalo excedido: ${excedenteInt} min descontados`); }
-    const atraso = minutos(p.entrada.hora) - ini;
-    if (atraso > TOLERANCIA_MIN) { r.debito += atraso - TOLERANCIA_MIN; r.detalhes.push(`atraso: ${atraso - TOLERANCIA_MIN} min descontados`); }
-    const saidaAntecipada = fim - minutos(ultima.hora);
-    if (saidaAntecipada > TOLERANCIA_MIN) { r.debito += saidaAntecipada - TOLERANCIA_MIN; r.detalhes.push(`saída antecipada: ${saidaAntecipada - TOLERANCIA_MIN} min descontados`); }
+    const conta = d => (Math.abs(d) > TOLERANCIA_MIN ? d : 0);
+    const dEntrada = conta(ini - minutos(p.entrada.hora)), dSaida = conta(minutos(ultima.hora) - fim);
+    const intervaloMenor = temIntervalo ? Math.max(0, intervaloMin - usadoInt) : 0;
+    const excedenteInt = temIntervalo ? Math.max(0, usadoInt - intervaloMin) : 0;
+    [[dEntrada, 'entrada antecipada', 'atraso'], [dSaida, 'saída tardia', 'saída antecipada']].forEach(([d, mais, menos]) => { if (d) r.detalhes.push(`${d > 0 ? mais : menos}: ${Math.abs(d)} min`); });
+    if (intervaloMenor) r.detalhes.push(`intervalo menor que o previsto: ${intervaloMenor} min`);
+    const soma = dEntrada + dSaida + intervaloMenor;
+    r.banco = Math.min(Math.max(0, soma), LIMITE_BANCO_DIARIO_MIN);
+    r.extra = Math.max(0, soma - LIMITE_BANCO_DIARIO_MIN);
+    r.debito = Math.max(0, -soma) + excedenteInt;
+    if (soma > 0) r.detalhes.push(`crédito do dia: ${soma} min (${r.banco} min banco${r.extra ? `, ${r.extra} min hora extra` : ''})`);
+    if (excedenteInt) r.detalhes.push(`intervalo excedido: ${excedenteInt} min descontados`);
   }
   /* Dia atípico: as horas não cumpridas viram débito conforme o tratamento; o que foi trabalhado a mais abate antes */
   if (at) {
@@ -1142,8 +1142,8 @@ const horasCSV = min => (min ? `${min < 0 ? '-' : ''}${Math.floor(Math.abs(min) 
 const nomeLancamento = (l, justs) => (l.atipico ? `Dia atípico: ${umaLinha(l.atipico.motivo)}` : l.nomeFeriado ? `Feriado: ${umaLinha(l.nomeFeriado)}` : justs[l.justificativaId] || '');
 const totaisFechamento = rel => [
   ['Horas trabalhadas', rel.painel.trabalhadasMin, 'h', 'Soma dos dias com batidas completas'],
-  ['Horas extras', rel.painel.extraMes, 'h', 'O que passou de 60 min por entrada ou saída'],
-  ['Créditos do banco', rel.painel.bancoMes, 'h', 'Até 60 min por entrada antecipada ou saída tardia'],
+  ['Horas extras', rel.painel.extraMes, 'h', 'O que passou de 60 min de crédito no dia'],
+  ['Créditos do banco', rel.painel.bancoMes, 'h', 'Até 60 min por dia'],
   ['Débitos', rel.painel.debitoMes || 0, 'd', 'Atrasos, saídas antecipadas e intervalo excedido'],
   ['Saldo atual do banco', rel.saldo, 's', 'Posição de hoje, com todos os ciclos'],
   ['Dias completos', rel.painel.diasCompletos, 'n', 'Dias com todas as batidas'],
@@ -1764,7 +1764,7 @@ const planilhaResumo = (ano, resumos) => {
   const som = k => resumos.reduce((a, m) => a + m[k], 0), min = k => Math.round(som(k) * 1440), dias = som('dias');
   const p = novoPainel(`Relatório anual do ponto · ${ano}`, `${resumos.length} ${resumos.length === 1 ? 'ciclo' : 'ciclos'} com registro, cada um do dia 21 ao dia 20`);
   p.vao();
-  p.cartoes([{ rotulo: 'Trabalhadas', valor: min('trab'), nota: `${dias} dias completos`, cor: 'Azul' }, { rotulo: 'Banco', valor: min('banco'), nota: 'Créditos no ano', cor: 'Verde' }, { rotulo: 'Extras', valor: min('extra'), nota: 'Acima de 60 min', cor: 'Ouro' }, { rotulo: 'Débitos', valor: min('deb'), nota: 'Atrasos e saídas antecipadas', cor: min('deb') ? 'Verm' : 'Azul' }]);
+  p.cartoes([{ rotulo: 'Trabalhadas', valor: min('trab'), nota: `${dias} dias completos`, cor: 'Azul' }, { rotulo: 'Banco', valor: min('banco'), nota: 'Créditos no ano', cor: 'Verde' }, { rotulo: 'Extras', valor: min('extra'), nota: 'Acima de 60 min no dia', cor: 'Ouro' }, { rotulo: 'Débitos', valor: min('deb'), nota: 'Atrasos e saídas antecipadas', cor: min('deb') ? 'Verm' : 'Azul' }]);
   p.vao(14);
   p.secao('Horas trabalhadas por ciclo');
   const n = resumos.length, ini = p.linhas.length + 12 + 4, ate = ini + n - 1, faixa = c => `'Resumo'!$${c}$${ini}:$${c}$${ate}`;
@@ -1786,7 +1786,7 @@ const planilhasFechamento = (rel, geradoEm, fechado) => {
   const q = rel.painel, { pl: dias, resumo } = planilhaMes('Dias', rel), s = resumo.serie;
   const p = novoPainel('Fechamento do ponto', [rotuloMes(rel.ym), `${dataBR(inicioCiclo(rel.ym))} a ${dataBR(fimCiclo(rel.ym))}`, rel.nome].filter(Boolean).join('   |   '));
   p.vao();
-  p.cartoes([{ rotulo: 'Trabalhadas', valor: q.trabalhadasMin, nota: 'Dias com batidas completas', cor: 'Azul' }, { rotulo: 'Banco', valor: q.bancoMes, nota: 'Créditos no ciclo', cor: 'Verde' }, { rotulo: 'Extras', valor: q.extraMes, nota: 'Acima de 60 min', cor: 'Ouro' }, { rotulo: 'Débitos', valor: q.debitoMes || 0, nota: 'Atrasos e saídas antecipadas', cor: q.debitoMes ? 'Verm' : 'Azul' }]);
+  p.cartoes([{ rotulo: 'Trabalhadas', valor: q.trabalhadasMin, nota: 'Dias com batidas completas', cor: 'Azul' }, { rotulo: 'Banco', valor: q.bancoMes, nota: 'Créditos no ciclo', cor: 'Verde' }, { rotulo: 'Extras', valor: q.extraMes, nota: 'Acima de 60 min no dia', cor: 'Ouro' }, { rotulo: 'Débitos', valor: q.debitoMes || 0, nota: 'Atrasos e saídas antecipadas', cor: q.debitoMes ? 'Verm' : 'Azul' }]);
   p.vao(8);
   /* Lacunas seguidas viram um item só: "23/11 a 26/11" */
   const lacunas = linhasCompletas(rel).reduce((a, l, i, todas) => {
@@ -2403,6 +2403,29 @@ const gerarICS = (eventos, carimbo) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODI
   ...eventos.flatMap(ev => ['BEGIN:VEVENT', `UID:${ev.uid}@registro-de-ponto`, `DTSTAMP:${carimbo}`, `DTSTART;VALUE=DATE:${semTraco(ev.data)}`,
     `DTEND;VALUE=DATE:${semTraco(addDiasISO(ev.ate || ev.data, 1))}`, `SUMMARY:${escICS(ev.titulo)}`, `DESCRIPTION:${escICS(ev.texto || '')}`, 'CLASS:PRIVATE', 'TRANSP:TRANSPARENT', 'END:VEVENT']),
   'END:VCALENDAR'].map(dobrarICS).join('\r\n') + '\r\n';
+/* Arquivo de acertos: lido como dado, campo a campo. Qualquer valor fora do formato recusa o arquivo inteiro. */
+const lerAcertos = texto => {
+  let a; try { a = JSON.parse(texto); } catch { return { ok: false, msg: 'Este arquivo não é um arquivo de acertos.' }; }
+  if (a?.formato !== 'ponto-acertos' || a.versao !== 1 || !Array.isArray(a.itens) || !a.itens.length || a.itens.length > 62) return { ok: false, msg: 'Este arquivo não é um arquivo de acertos.' };
+  const dataOk = d => /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d) && addDiasISO(d, 0) === d, horaOk = x => /^([01]\d|2[0-3]):[0-5]\d$/.test(x);
+  const itens = [];
+  for (const i of a.itens) {
+    if (!dataOk(i?.data)) return { ok: false, msg: 'O arquivo tem uma data inválida.' };
+    const nota = String(i.nota || '').slice(0, 200), base = { data: i.data, tipo: i.tipo, nota };
+    if (i.tipo === 'batidas') {
+      const horas = ['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'].filter(t => i.horas?.[t]).map(t => [t, i.horas[t]]);
+      if (!horas.length || horas.some(([, x]) => !horaOk(x)) || horas.some(([, x], k) => k && x <= horas[k - 1][1])) return { ok: false, msg: `Horários inválidos em ${i.data}.` };
+      itens.push({ ...base, horas });
+    } else if (i.tipo === 'atipico' || i.tipo === 'jornada') {
+      if (!horaOk(i.inicio) || !horaOk(i.fim) || i.inicio >= i.fim || (i.tipo === 'atipico' && ![2, 4].includes(i.batidas))) return { ok: false, msg: `Horários inválidos em ${i.data}.` };
+      itens.push({ ...base, inicio: i.inicio, fim: i.fim, ...(i.tipo === 'atipico' ? { batidas: i.batidas } : {}) });
+    } else if (i.tipo === 'compensado') {
+      if (!Number.isInteger(i.min) || i.min < 1 || i.min > 720) return { ok: false, msg: `Compensação inválida em ${i.data}.` };
+      itens.push({ ...base, min: i.min });
+    } else return { ok: false, msg: 'O arquivo tem um tipo de acerto desconhecido.' };
+  }
+  return { ok: true, titulo: String(a.titulo || 'Acertos').slice(0, 80), itens };
+};
 /*FUNC-FIM*/
 
 
@@ -5418,9 +5441,82 @@ async function enviarFechamento(ym, formato) {
   await auditar('exportou', 'fechamento', ym, como);
 }
 
+/* Mostra cada acerto como "hoje → depois"; só grava o que ficar marcado. */
+async function abrirAcertos(arquivo) {
+  erroSheet('');
+  if (arquivo.size > 200000) return erroSheet('Este arquivo não é um arquivo de acertos.');
+  const a = lerAcertos(await arquivo.text());
+  if (!a.ok) return erroSheet(a.msg);
+  const cfg = await obterConfig(), bat = await todasBatidas(), lancs = await listarStore('lancamentos');
+  const prontos = [];
+  for (const i of a.itens) {
+    const dia = bat.filter(b => b.data === i.data), noDia = lancs.filter(l => l.data === i.data), aberto = await checarMesAberto(i.data);
+    let hojeTxt = '', depois = '', aplicar = null, feito = false, impede = aberto.ok ? '' : aberto.msg;
+    if (i.tipo === 'batidas') {
+      const faltam = i.horas.filter(([t]) => !dia.some(b => b.tipo === t));
+      hojeTxt = dia.length ? dia.map(b => `${hm(b.hora)} ${nomeTipo(b.tipo)}`).join(', ') : 'sem batidas';
+      depois = faltam.map(([t, x]) => `${x} ${nomeTipo(t)}`).join(', ');
+      feito = !faltam.length;
+      const novas = faltam.map(([tipo, x]) => ({ id: gerarId(tipo), data: i.data, hora: `${x}:00`, tipo, origem: 'manual', foto: null, justificativaId: null, observacao: i.nota || 'Copiada do cartão de ponto da empresa', motivoSaida: '', motivoEntrada: '', pendenteMotivo: false, pendenteMotivoEntrada: false, criadoEm: new Date().toISOString() }));
+      const v = ordemValida([...dia, ...novas]);
+      if (!feito && !v.ok) impede ||= v.msg;
+      aplicar = async () => { for (const n of novas) { await gravarBatida(n); await auditar('criou', 'batida', n.id, `${nomeTipo(n.tipo)} ${hm(n.hora)} em ${fmtDataBR(n.data)} (${n.observacao})`); } };
+    } else if (i.tipo === 'atipico') {
+      const l = noDia.find(x => x.atipico);
+      hojeTxt = l ? `dia atípico, ${resumoExpediente(l.atipico)}, ${TRATAMENTOS_ATIPICO[l.atipico.tratamento]}` : 'sem registro de dia atípico';
+      const at = { ...(l?.atipico || { motivo: 'Outro', apontamento: null, orientacoes: [], situacao: 'aberta', desfecho: '' }), inicio: i.inicio, fim: i.fim, batidas: i.batidas, tratamento: 'abonado' };
+      depois = `dia atípico, ${resumoExpediente(at)}, ${TRATAMENTOS_ATIPICO.abonado}`;
+      feito = !!l && resumoExpediente(l.atipico) === resumoExpediente(at) && l.atipico.tratamento === 'abonado';
+      aplicar = async () => {
+        if (!(await pedido(store('justificativas').get('just-atipico')))) await salvar('justificativas', { id: 'just-atipico', nome: 'Dia atípico', padrao: true });
+        await gravarAtipico(l ? { ...l, atipico: at } : { id: gerarId('atip'), data: i.data, justificativaId: 'just-atipico', descricao: i.nota, minutosCompensados: 0, criadoEm: new Date().toISOString(), anexos: [], atipico: at }, l);
+      };
+    } else if (i.tipo === 'jornada') {
+      const j = jornadaNormalDoDia(cfg, i.data).jornada;
+      hojeTxt = j ? `jornada ${j.join(' às ')}` : 'sem jornada'; depois = `jornada ${i.inicio} às ${i.fim}`;
+      feito = !!j && j[0] === i.inicio && j[1] === i.fim;
+      aplicar = async () => {
+        const c = await obterConfig();
+        await salvar('config', { ...c, excecoes: [...(c.excecoes || []).filter(e => !e.auto && e.data !== i.data), { data: i.data, jornada: [i.inicio, i.fim] }] });
+        await auditar('editou', 'configuracao', 'principal', `jornada de ${fmtDataBR(i.data)}: ${i.inicio} às ${i.fim}`);
+      };
+    } else {
+      const l = noDia.find(x => x.minutosCompensados > 0);
+      hojeTxt = l ? `compensação de ${hhmm(l.minutosCompensados)}` : 'sem compensação'; depois = `compensação de ${hhmm(i.min)}`;
+      feito = l?.minutosCompensados === i.min;
+      if (!l) impede ||= 'Lance antes a compensação deste dia em Lançamentos.';
+      aplicar = async () => { await salvar('lancamentos', { ...l, minutosCompensados: i.min }); await auditar('editou', 'lancamento', l.id, `compensação de ${hhmm(l.minutosCompensados)} para ${hhmm(i.min)}`); };
+    }
+    const c = h('input', { type: 'checkbox', ...(feito || impede ? { disabled: true } : { checked: true }) });
+    prontos.push({ c, aplicar, el: h('div', { class: 'sec-card' },
+      h('label', { class: 'cfg-sem' }, c, h('strong', { text: formatarData(i.data) })),
+      h('div', { class: 'muted', text: `Hoje: ${hojeTxt}` }),
+      feito ? h('div', { class: 'tag ok-tag', text: 'Já está certo' }) : h('div', { text: `Depois: ${depois}` }),
+      i.nota && !feito ? h('div', { class: 'muted', text: i.nota }) : null,
+      impede && !feito ? h('div', { class: 'tag alerta', style: 'white-space:normal;border-radius:14px;padding:10px 14px', text: impede }) : null) });
+  }
+  const gravar = async ev => {
+    const escolhidos = prontos.filter(x => x.c.checked && !x.c.disabled);
+    if (!escolhidos.length) return erroSheet('Nenhum acerto marcado.');
+    ev.currentTarget.disabled = true;
+    await criarCopia('antes de aplicar acertos');
+    for (const x of escolhidos) await x.aplicar();
+    fecharSheet();
+    await renderInicio();
+    await abrirFechamento();
+    erroSheet(`${escolhidos.length} ${escolhidos.length === 1 ? 'acerto aplicado' : 'acertos aplicados'}. Confira os totais abaixo.`);
+  };
+  abrirSheet(a.titulo, h('div', {},
+    h('div', { class: 'muted', style: 'margin-bottom:10px', text: 'Confira cada item. Só os marcados são gravados, e uma cópia de segurança é criada antes.' }),
+    ...prontos.map(x => x.el),
+    h('button', { class: 'btn prim ico-btn', type: 'button', onclick: ev => gravar(ev).catch(e => erroSheet(String(e.message || e))) }, icone('confere'), h('span', { text: 'Aplicar marcados' }))), 'confere');
+}
+
 async function abrirFechamento() {
   const hojeYM = cicloDe(hoje());
   const mes = h('input', { type: 'month', value: Number(hoje().slice(8, 10)) >= DIA_INICIO_CICLO ? shiftMes(hojeYM, -1) : hojeYM, max: hojeYM });
+  const arqAcertos = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain' });
+  arqAcertos.addEventListener('change', async () => { const f = arqAcertos.files[0]; arqAcertos.value = ''; if (f) await abrirAcertos(f).catch(e => erroSheet(String(e.message || e))); });
   const corpo = h('div', {});
   const entradaHM = () => h('input', { type: 'text', placeholder: 'hh:mm', autocomplete: 'off', inputmode: 'text' });
   const render = async () => {
@@ -5503,7 +5599,7 @@ async function abrirFechamento() {
         ...CAMPOS_FECHAMENTO.map(c => campo(c.nome + (c.inteiro ? '' : ' (hh:mm)'), ent[c.id])),
         h('button', { class: 'btn sec ico-btn', type: 'button', onclick: conferir }, icone('confere'), h('span', { text: 'Conferir' })),
         resultado,
-        h('div', { class: 'muted', style: 'margin-top:8px', text: 'Se houver diferença, revise tolerâncias (o app desconta só o excedente de 10 min por marcação), batidas faltantes e feriados.' }),
+        h('div', { class: 'muted', style: 'margin-top:8px', text: 'Se houver diferença, revise batidas faltantes, feriados e a jornada do dia. O app conta como o cartão da empresa: até 10 min por marcação não conta, e o banco recebe no máximo 60 min por dia.' }),
         campo('Observação do fechamento', obs),
         h('button', { class: 'btn amarelo ico-btn', type: 'button', onclick: fechar }, icone('disquete'), h('span', { text: 'Fechar mês' }))));
   };
@@ -5511,6 +5607,10 @@ async function abrirFechamento() {
   abrirSheet('Fechamento mensal', h('div', {},
     h('div', { class: 'muted', text: 'Confira o mês com o espelho da empresa e trave os registros. A reabertura exige motivo e fica no histórico.' }),
     campo('Mês', mes),
+    h('div', { class: 'sec-card' },
+      h('h3', { class: 'sec-h' }, icone('confere'), 'Acertos pelo cartão da empresa'),
+      h('div', { class: 'muted', text: 'Recebe o arquivo de acertos feito na comparação com o cartão de ponto. O app mostra cada mudança antes de gravar.' }),
+      campo('Arquivo de acertos (.json)', arqAcertos)),
     h('div', { class: 'sec-card' },
       h('h3', { class: 'sec-h' }, icone('excel'), 'Exportar o fechamento'),
       h('button', { class: 'btn prim ico-btn', type: 'button', onclick: () => (mes.value ? enviarFechamento(mes.value, 'xlsx').catch(e => erroSheet(String(e.message || e))) : erroSheet('Escolha o mês.')) }, icone('excel'), h('span', { text: 'Baixar em Excel' })),
