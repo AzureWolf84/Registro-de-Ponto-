@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.16.0 — 2026-12-26
+
+Batidas de hoje, saída prevista e banco de horas podem aparecer no Azure Den, só com a sua permissão dada lá. O resumo fica neste navegador; nada sai do aparelho.
+
 ## v2.15.0 — 2026-12-26
 
 - Banco de horas calculado pela mesma regra do cartão de ponto da empresa: até 10 min por marcação não conta, no máximo 60 min por dia vão para o banco e o restante é hora extra. Intervalo menor que o previsto vira crédito. Os totais dos meses anteriores são recalculados.
