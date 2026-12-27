@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.17.0 — 2026-12-27
+
+Sincronização opcional entre aparelhos pelo Azure Den: batidas, lançamentos, justificativas e viagens vão cifrados, sem fotos e sem anexos. O que chega só entra depois de revisado, com as mesmas travas da mesclagem de backup.
+
 ## v2.16.0 — 2026-12-26
 
 Batidas de hoje, saída prevista e banco de horas podem aparecer no Azure Den, só com a sua permissão dada lá. O resumo fica neste navegador; nada sai do aparelho.
