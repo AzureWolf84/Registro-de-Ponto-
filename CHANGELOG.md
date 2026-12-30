@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.17.2 — 2026-12-30
+
+Viagens: os textos passam a dizer Trabalho no lugar de Terminal.
+
 ## v2.17.1 — 2026-12-30
 
 Ajuste interno: textos e testes sem nome de empresa.
