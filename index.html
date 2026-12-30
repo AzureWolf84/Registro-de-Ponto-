@@ -2877,7 +2877,7 @@ async function renderInicio() {
     btnBanco('grafico', 'Jornada e banco de horas', abrirConfiguracoes),
     btnBanco('ampulheta', 'Projeção e vencimentos', abrirProjecao),
     btnBanco('balanca', 'Registrar dia atípico', () => abrirFormAtipico()),
-    btnBanco('carro', 'Viagens casa e terminal', () => mostrarTela('viagens')),
+    btnBanco('carro', 'Viagens casa e trabalho', () => mostrarTela('viagens')),
     btnBanco('cadeado', 'Fechamento mensal', abrirFechamento),
     btnBanco('moedas', 'Valor das horas (R$)', abrirValorHoras),
     btnBanco('sino', 'Alarmes e lembretes', abrirAlarmes),
@@ -6558,7 +6558,7 @@ async function abrirDiaCalendario(d) {
 /* ---------- Viagens casa ↔ terminal, lidas da Garagem da Família ---------- */
 const CHAVE_GARAGEM = 'civicGarageData_v1';
 const PASTA_GARAGEM = '/Garagem-Familia-Delgado-Rocha/';
-const NOME_SENTIDO = { ida: 'Ida ao terminal', volta: 'Volta para casa' };
+const NOME_SENTIDO = { ida: 'Ida ao trabalho', volta: 'Volta para casa' };
 let exemploGaragem = null;   /* viagens fictícias, só na memória, para ver a tela onde a Garagem não existe */
 let mesViagens = cicloDe(hoje());
 const corridasGaragem = () => {
@@ -6680,10 +6680,10 @@ async function renderViagens() {
   const viagens = registrosDoMes(await listarViagens(), mesViagens).sort(ordemViagens);
   if (!regra.ativo) {
     lista.replaceChildren(h('div', { class: 'card' }, h('h3', { class: 'sec-h' }, icone('carro'), 'Viagens da Garagem'),
-      runs ? h('p', { text: `Encontrei ${runs.length} viagem(ns) cronometrada(s) na Garagem. Escolha você mesmo as do trajeto, ou diga qual é a casa e qual é o terminal para o aplicativo separar sozinho.` })
+      runs ? h('p', { text: `Encontrei ${runs.length} viagem(ns) cronometrada(s) na Garagem. Escolha você mesmo as do trajeto, ou diga qual é a casa e qual é o trabalho para o aplicativo separar sozinho.` })
         : h('p', { text: 'Não encontrei a Garagem neste navegador. Abra os dois aplicativos no mesmo navegador e no mesmo aparelho.' }),
       runs ? h('button', { class: 'btn prim', type: 'button', text: 'Escolher viagens salvas', onclick: () => abrirEscolherViagens() }) : null,
-      runs ? h('button', { class: 'btn sec', type: 'button', text: 'Separar sozinho: casa e terminal', onclick: abrirConfigViagens })
+      runs ? h('button', { class: 'btn sec', type: 'button', text: 'Separar sozinho: casa e trabalho', onclick: abrirConfigViagens })
         : h('button', { class: 'btn sec', type: 'button', text: 'Ver com viagens de exemplo', onclick: ligarExemplo })));
     return;
   }
@@ -6710,7 +6710,7 @@ async function renderViagens() {
       h('div', { class: 'proj-linha' }, h('span', { text: 'Duração média da ida' }), h('b', { text: media('ida') })),
       h('div', { class: 'proj-linha' }, h('span', { text: 'Duração média da volta' }), h('b', { text: media('volta') })),
       itens.length ? itens : h('div', { class: 'muted', style: 'margin-top:12px', text: 'Nenhuma viagem incluída neste período.' })),
-    exemploGaragem ? null : h('button', { class: 'btn sec', type: 'button', text: 'Casa, terminal e mapa', onclick: abrirConfigViagens })
+    exemploGaragem ? null : h('button', { class: 'btn sec', type: 'button', text: 'Casa, trabalho e mapa', onclick: abrirConfigViagens })
   ].filter(Boolean));
 }
 
@@ -6723,13 +6723,13 @@ async function abrirConfigViagens() {
   [...atual.casa, ...atual.terminal].forEach(k => { if (!lugares.has(k)) lugares.set(k, { nome: k, n: 0 }); });
   const palpite = k => atual.casa.includes(k) ? 'casa' : atual.terminal.includes(k) ? 'terminal' : atual.casa.length || atual.terminal.length ? '' : k === 'casa' ? 'casa' : /terminal|trabalho/.test(k) ? 'terminal' : '';
   const selects = [...lugares].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => {
-    const s = h('select', { 'data-lugar': k }, [['', 'Outro lugar (ignorar)'], ['casa', 'Minha casa'], ['terminal', 'Terminal']].map(([v, t]) => h('option', { value: v, text: t, ...(palpite(k) === v ? { selected: true } : {}) })));
+    const s = h('select', { 'data-lugar': k }, [['', 'Outro lugar (ignorar)'], ['casa', 'Minha casa'], ['terminal', 'Trabalho']].map(([v, t]) => h('option', { value: v, text: t, ...(palpite(k) === v ? { selected: true } : {}) })));
     return { k, s, el: campo(`${x.nome} (${x.n}x)`, s) };
   });
   const gravar = async ativo => {
     erroSheet('');
     const de = v => selects.filter(x => x.s.value === v).map(x => x.k);
-    if (ativo && (!de('casa').length || !de('terminal').length)) return erroSheet('Marque pelo menos um lugar como casa e um como terminal.');
+    if (ativo && (!de('casa').length || !de('terminal').length)) return erroSheet('Marque pelo menos um lugar como casa e um como trabalho.');
     const c = await obterConfig();
     await salvar('config', { ...c, viagens: { ...atual, ativo, casa: de('casa'), terminal: de('terminal') } });
     await auditar('editou', 'configuracao', 'principal', ativo ? 'viagens da Garagem ligadas' : 'viagens da Garagem desligadas');
@@ -6737,7 +6737,7 @@ async function abrirConfigViagens() {
     fecharSheet();
     await renderViagens();
   };
-  abrirSheet('Casa e terminal', h('div', {},
+  abrirSheet('Casa e trabalho', h('div', {},
     h('div', { class: 'sec-card' }, h('div', { class: 'muted', text: 'Lugares usados nas viagens cronometradas da Garagem. Se o mesmo lugar tem mais de um nome, marque todos.' }),
       selects.length ? selects.map(x => x.el) : h('p', { text: 'Nenhuma viagem cronometrada na Garagem ainda.' })),
     h('div', { class: 'sec-card' }, h('div', { class: 'muted', text: 'São copiados só horários, duração e km. O percurso fica na Garagem e é lido apenas ao abrir o replay. As viagens não entram nos relatórios nem no relato em PDF.' })),
@@ -6883,12 +6883,12 @@ function ligarExemplo() {
   for (let i = 1; i <= 5; i++) {
     const d = new Date(); d.setDate(d.getDate() - i);
     const mk = (hh, mm, min, de, para, pts) => { const a = new Date(d); a.setHours(hh, mm, 0, 0); runs.push({ id: `ex${i}-${hh}`, from: de, to: para, startAt: a.toISOString(), endAt: new Date(a.getTime() + min * 60000).toISOString(), durationMs: min * 60000, gpsKm: 11.4, trk: trilha(pts, min * 60) }); };
-    mk(7, 10 + i, 34 + i, 'Casa', 'Terminal', base);
-    mk(17, 38 + i, 41 + i, 'Terminal', 'Casa', [...base].reverse());
+    mk(7, 10 + i, 34 + i, 'Casa', 'Trabalho', base);
+    mk(17, 38 + i, 41 + i, 'Trabalho', 'Casa', [...base].reverse());
     if (i === 2) mk(20, 5, 12, 'Casa', 'Mercado', base.slice(0, 3));
     if (i === 3) mk(12, 10, 33, 'Casa', 'Serviço', base);
   }
-  exemploGaragem = { runs, regra: { ativo: true, casa: ['casa'], terminal: ['terminal'], decisoes: {} } };
+  exemploGaragem = { runs, regra: { ativo: true, casa: ['casa'], terminal: ['trabalho'], decisoes: {} } };
   renderViagens();
 }
 
