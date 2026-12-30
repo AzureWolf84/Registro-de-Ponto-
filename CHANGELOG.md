@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.17.1 — 2026-12-30
+
+Ajuste interno: textos e testes sem nome de empresa.
+
 ## v2.17.0 — 2026-12-27
 
 Sincronização opcional entre aparelhos pelo Azure Den: batidas, lançamentos, justificativas e viagens vão cifrados, sem fotos e sem anexos. O que chega só entra depois de revisado, com as mesmas travas da mesclagem de backup.
