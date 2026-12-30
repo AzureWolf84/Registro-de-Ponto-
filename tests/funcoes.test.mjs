@@ -353,8 +353,8 @@ vm.runInContext(';globalThis.G = { decTrilha, classificarViagem, referenciasLuga
 const enc = pts => { let out = ''; const prev = [0, 0, 0, 0, 0]; for (const p of pts) { const cur = [Math.round(p[0] * 1e5), Math.round(p[1] * 1e5), Math.round(p[2] || 0), 0, 0]; for (let i = 0; i < 5; i++) { let v = cur[i] - prev[i]; v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); } prev.splice(0, 5, ...cur); } return out; };
 const CASA = [-23.96, -46.39], TERM = [-23.95, -46.30], MERC = [-23.97, -46.36];
 const run = (id, from, to, a, b, trk = true) => ({ id, from, to, startAt: '2026-12-23T10:12:00.000Z', endAt: '2026-12-23T10:48:00.000Z', durationMs: 36 * 60000, gpsKm: 14.23, trk: trk ? enc([[...a, 0], [...b, 2160]]) : '' });
-const REGRA = { ativo: true, casa: ['casa'], terminal: ['terminal xxxix', 'terminal'], decisoes: {} };
-const RUNS = [run('1', 'Casa', 'Terminal XXXIX', CASA, TERM), run('2', 'Terminal  XXXIX', 'CASA', TERM, CASA), run('3', 'Casa', 'Mercado', CASA, MERC), run('4', 'Terminal', 'Mercado', TERM, MERC), run('5', 'Mercado', 'Casa', MERC, CASA)];
+const REGRA = { ativo: true, casa: ['casa'], terminal: ['terminal norte', 'terminal'], decisoes: {} };
+const RUNS = [run('1', 'Casa', 'Terminal Norte', CASA, TERM), run('2', 'Terminal  Norte', 'CASA', TERM, CASA), run('3', 'Casa', 'Mercado', CASA, MERC), run('4', 'Terminal', 'Mercado', TERM, MERC), run('5', 'Mercado', 'Casa', MERC, CASA)];
 const REFS = ctx.G.referenciasLugares(RUNS, REGRA);
 const cl = (r, regra = REGRA, refs = REFS) => puro(ctx.G.classificarViagem(r, regra, refs));
 test('viagens: só casa ↔ terminal entram; mercado é ignorado nos dois sentidos', () => {

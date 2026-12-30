@@ -6721,7 +6721,7 @@ async function abrirConfigViagens() {
   const lugares = new Map();
   runs.forEach(r => [r.from, r.to].forEach(n => { const k = normLugar(n); if (!k) return; const x = lugares.get(k) || { nome: n, n: 0 }; x.n++; lugares.set(k, x); }));
   [...atual.casa, ...atual.terminal].forEach(k => { if (!lugares.has(k)) lugares.set(k, { nome: k, n: 0 }); });
-  const palpite = k => atual.casa.includes(k) ? 'casa' : atual.terminal.includes(k) ? 'terminal' : atual.casa.length || atual.terminal.length ? '' : k === 'casa' ? 'casa' : /xxxix|terminal|trabalho/.test(k) ? 'terminal' : '';
+  const palpite = k => atual.casa.includes(k) ? 'casa' : atual.terminal.includes(k) ? 'terminal' : atual.casa.length || atual.terminal.length ? '' : k === 'casa' ? 'casa' : /terminal|trabalho/.test(k) ? 'terminal' : '';
   const selects = [...lugares].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => {
     const s = h('select', { 'data-lugar': k }, [['', 'Outro lugar (ignorar)'], ['casa', 'Minha casa'], ['terminal', 'Terminal']].map(([v, t]) => h('option', { value: v, text: t, ...(palpite(k) === v ? { selected: true } : {}) })));
     return { k, s, el: campo(`${x.nome} (${x.n}x)`, s) };

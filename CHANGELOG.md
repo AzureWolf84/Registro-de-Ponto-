@@ -83,7 +83,7 @@ Compartilhar foto do cartão a cada batida registrada, com opção para desligar
 
 - Calendário com imagem de fundo própria.
 - Demais telas com nova imagem de fundo.
-- Nome do app passa a ser Registro de Ponto (cabeçalho, abertura, título, manifesto e cartão); removida a marca Terminal XXXIX.
+- Nome do app passa a ser Registro de Ponto (cabeçalho, abertura, título, manifesto e cartão); removida a marca do terminal.
 - Título completo na tela de abertura.
 
 ## v2.3.0 — 2026-12-20
